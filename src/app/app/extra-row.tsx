@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { DemoTag } from "@/components/demo-strip";
 import { CameraIcon } from "@/components/icons";
 import { GatePlate } from "@/components/gate-plate";
 import { gateFor, versionText } from "@/lib/gate";
@@ -15,7 +16,7 @@ function Thumb({ photoId }: { photoId: string }) {
   return url ? <img src={url} alt="" className="size-full object-cover" /> : null;
 }
 
-export function ExtraRow({ row, clientName }: { row: Row; clientName: string | null }) {
+export function ExtraRow({ row, clientName, isDemo }: { row: Row; clientName: string | null; isDemo: boolean }) {
   const { content, latest, number, jobId, approved } = row;
   // While a change waits, the row stays with the version that was signed. The plate names the new price.
   const changing = approved !== null && approved.number !== latest.number;
@@ -28,8 +29,9 @@ export function ExtraRow({ row, clientName }: { row: Row; clientName: string | n
   const body = (
     <>
       <span className="flex items-center gap-3 p-2 pr-4">
-        <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-sm bg-concrete">
+        <span className="relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-sm bg-concrete">
           {photo ? <Thumb photoId={photo} /> : <CameraIcon className="text-slab" />}
+          {photo && isDemo && <DemoTag />}
         </span>
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 leading-tight font-bold [overflow-wrap:anywhere]">{(approved ?? row).title || "Not described yet"}</span>

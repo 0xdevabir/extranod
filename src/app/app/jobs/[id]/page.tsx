@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { GatePlate } from "@/components/gate-plate";
+import { DemoTag } from "@/components/demo-strip";
 import { CameraIcon } from "@/components/icons";
 import { Ledger } from "@/components/ledger";
 import { Notice } from "@/components/notice";
@@ -14,7 +15,7 @@ import { orNotFound, requireSession } from "@/server/page";
 
 export const metadata: Metadata = { title: "Job" };
 
-function ExtraLine({ extra, currency, clientName }: { extra: ExtraView; currency: string; clientName: string | null }) {
+function ExtraLine({ extra, currency, clientName, isDemo }: { extra: ExtraView; currency: string; clientName: string | null; isDemo: boolean }) {
   const { latest, approved, billedMinor, ownRisk } = extra;
   // While a change waits, the line stays with the version that was signed. The plate names the new price.
   const shown = approved ?? { ...latest, photoId: latest.content.photoIds[0] };
@@ -22,8 +23,9 @@ function ExtraLine({ extra, currency, clientName }: { extra: ExtraView; currency
   return (
     <li className="panel overflow-hidden">
       <Link className="flex items-center gap-3 p-2 pr-4 text-ink no-underline hover:underline" href={`/app/extras/${extra.id}`}>
-        <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-sm bg-concrete">
+        <span className="relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-sm bg-concrete">
           {shown.photoId ? <img src={`/api/photos/${shown.photoId}?size=thumb`} alt="" loading="lazy" className="size-full object-cover" /> : <CameraIcon className="text-slab" />}
+          {shown.photoId && isDemo && <DemoTag />}
         </span>
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 leading-tight font-bold [overflow-wrap:anywhere]">{shown.title || "Not described yet"}</span>
@@ -46,7 +48,7 @@ function ExtraLine({ extra, currency, clientName }: { extra: ExtraView; currency
 
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { businessId } = await requireSession(`/app/jobs/${id}`);
+  const { businessId, business } = await requireSession(`/app/jobs/${id}`);
   const { job, extras, totals } = orNotFound(() => jobPage(businessId, id));
   return (
     <main className="mx-auto max-w-2xl px-5 pt-3 pb-16">
@@ -61,7 +63,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           {extras.length ? (
             <ul className="grid gap-3">
               {extras.map((extra) => (
-                <ExtraLine key={extra.id} extra={extra} currency={job.currency} clientName={job.clientName} />
+                <ExtraLine key={extra.id} extra={extra} currency={job.currency} clientName={job.clientName} isDemo={business.isDemo} />
               ))}
             </ul>
           ) : (

@@ -65,7 +65,7 @@ export function HomeView({ job }: { job: JobView | null }) {
       {shown.length ? (
         <ul className="grid gap-3">
           {shown.map((row) => (
-            <ExtraRow key={row.id} row={row} clientName={job?.clientName ?? null} />
+            <ExtraRow key={row.id} row={row} clientName={job?.clientName ?? null} isDemo={!!boot?.business.isDemo} />
           ))}
         </ul>
       ) : (
