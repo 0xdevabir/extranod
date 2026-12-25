@@ -99,6 +99,22 @@ describe("changing an extra the client has seen", () => {
     expect(await plate(draft.extraId)).toMatchObject({ state: "go", phrase: "approved" });
   });
 
+  it("names the version the client answered, not the change waiting on top of it", async () => {
+    const draft = draftBody(await makeJob(owner));
+    const link = await send(draft);
+    expect((await extraOf(draft.extraId)).answered).toBeNull();
+    await answer(link);
+    const second = change(draft, 20_000);
+    second.content.description = "Move the drain and the sink";
+    const secondLink = await send(second);
+    expect(await extraOf(draft.extraId)).toMatchObject({
+      unseenAnswer: true, latest: { number: 2, title: "Move the drain and the sink" }, answered: { number: 1, title: "Move the drain", decision: "approved" },
+    });
+    await answer(secondLink, "declined");
+    await sync(owner, change(second, 15_000));
+    expect(await extraOf(draft.extraId)).toMatchObject({ latest: { number: 3 }, answered: { number: 2, title: "Move the drain and the sink", decision: "declined" } });
+  });
+
   it("says so when two phones change the same draft, instead of dropping one quietly", async () => {
     const draft = draftBody(await makeJob(owner));
     await sync(owner, draft);

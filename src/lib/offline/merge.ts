@@ -25,6 +25,8 @@ export type Row = {
   openQuestions: number;
   /** The client answered and the contractor hasn't looked yet. */
   unseenAnswer: boolean;
+  /** Which version that answer was for. */
+  answered: ExtraView["answered"];
   createdAt: string;
 };
 
@@ -55,6 +57,7 @@ export function mergeExtras({ boot, drafts, signed, removed }: Pick<AppState, "b
       link: null,
       openQuestions: 0,
       unseenAnswer: before?.unseenAnswer ?? false,
+      answered: before?.answered ?? null,
       createdAt: before?.createdAt ?? createdAt,
     });
   }
@@ -87,6 +90,7 @@ export function mergeExtras({ boot, drafts, signed, removed }: Pick<AppState, "b
       link: null,
       openQuestions: 0,
       unseenAnswer: before?.unseenAnswer ?? false,
+      answered: before?.answered ?? null,
       createdAt: before?.createdAt ?? draft.createdAt,
     });
   }

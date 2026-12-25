@@ -26,7 +26,8 @@ function boot(status: "approved" | "sent" | "draft" = "approved"): AppState["boo
   const totalMinor = latest.lines[0]!.unitMinor;
   return {
     extras: [{
-      id: "x", jobId: job.id, number: 3, createdAt: at, ownRisk: null, billedMinor: 0, link: null, openQuestions: 0, unseenAnswer: false,
+      id: "x", jobId: job.id, number: 3, createdAt: at, ownRisk: null, billedMinor: 0, link: null, openQuestions: 0, unseenAnswer: true,
+      answered: { number: 1, title: "Heating mat", decision: "approved" },
       latest: { id: `v${number}`, number, status, cancels: false, title: latest.description, totalMinor, content: latest },
       approved: approvedView(1, v1, { totalMinor: 50_430, addedDays: 0 }),
     }],
@@ -47,6 +48,12 @@ describe("extras on a phone without signal", () => {
     const rows = merge(state);
     expect(rows[0]).toMatchObject({ latest: { number: 2 }, totalMinor: 69_495, approved: signed });
     expect(totalsOf(job, rows).newTotalMinor).toBe(1_050_430);
+  });
+
+  it("still says which version the unseen answer was for", () => {
+    for (const state of [{ boot: boot("sent") }, { drafts: [draft()] }]) {
+      expect(merge(state)[0]).toMatchObject({ unseenAnswer: true, answered: { number: 1, title: "Heating mat" } });
+    }
   });
 
   it("moves to version 2 once it is signed here", () => {

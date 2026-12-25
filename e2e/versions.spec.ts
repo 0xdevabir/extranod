@@ -93,6 +93,26 @@ test("while a new price waits, the green plate keeps the signed price beside it"
   await expect(page.locator('[data-gate="go"]')).toContainText(unsigned);
 });
 
+test("Needs you names the version the client answered, not a newer one", async ({ page, context, browser }) => {
+  await setUp(context, [{ name: "Move the drain", unitPriceMinor: 9_357 }]);
+  await page.goto("/app");
+  await photograph(page);
+  await page.getByRole("button", { name: /Move the drain/ }).tap();
+  await page.getByRole("button", { name: "Send link" }).tap();
+  await expect(page.getByRole("heading", { name: "The link is ready" })).toBeVisible();
+  await approveByLink(browser, await linkOn(page));
+
+  // Another phone of the same business starts a change before anyone here has looked.
+  const { id, jobId, rev, latest } = (await boot(context)).extras[0]!;
+  const content = { ...latest.content, description: "Move the drain and the sink" };
+  const data = { type: "save_draft", extraId: id, versionId: crypto.randomUUID(), jobId, rev: rev + 1, content };
+  expect((await context.request.post("/api/sync", { data, headers: { origin: "http://localhost:3105" } })).ok()).toBe(true);
+
+  await page.goto("/app");
+  const needsYou = page.getByRole("region", { name: "Needs you, 1" });
+  await expect(needsYou.getByRole("link")).toHaveText(/Anna Kowalska approved Move the drain, version 1$/);
+});
+
 test("changing a sent extra turns its link off, and backing out without a change does not", async ({ page, context, browser }) => {
   await setUp(context, [{ name: "Move the drain", unitPriceMinor: 9_357 }, { name: "New valve", unitPriceMinor: 4_000 }]);
   await page.goto("/app");

@@ -15,16 +15,14 @@ export function NeedsYou({ rows, jobs }: { rows: Row[]; jobs: JobView[] }) {
       <ul className="divide-y divide-kerb">
         {mine.map((row) => {
           const client = jobs.find((job) => job.id === row.jobId)?.clientName || "Your client";
-          const what = row.openQuestions
-            ? "asked about"
-            : row.latest.status === "approved" || row.latest.status === "declined"
-              ? row.latest.status
-              : "answered";
+          // A question is always about the newest version. An answer can be for the one before it.
+          const answered = row.openQuestions ? null : row.answered;
           return (
             <li key={row.id}>
               <Link href={`/app/extras/${row.id}`} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2 text-ink no-underline hover:underline">
                 <span className="min-w-0 [overflow-wrap:anywhere]">
-                  {client} {what} <strong>{row.title}</strong>
+                  {client} {answered ? answered.decision : "asked about"} <strong>{(answered ?? row).title}</strong>
+                  {answered && row.latest.number > 1 && `, version ${answered.number}`}
                 </span>
                 <ChevronIcon className="-rotate-90" />
               </Link>

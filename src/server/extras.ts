@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { canonicalJson } from "@/lib/canonical";
 import { approvedView, priceOf, titleOf, visibleLines, type DraftContent, type DraftLine } from "@/lib/draft";
 import type { saveDraftInput } from "@/lib/schemas";
+import type { Decision } from "@/lib/types";
 import { getDb, write, type Db } from "./db";
 import { AppError, notFound } from "./errors";
 import { addEvent } from "./events";
@@ -206,12 +207,13 @@ export function markOpened(businessId: string, id: string) {
   });
 }
 
-type Asked = { link: LinkRow | undefined; openQuestions: number };
+type Asked = { link: LinkRow | undefined; openQuestions: number; answers: Map<string, { decision: Decision }> };
 type LinkRow = typeof approvalLinks.$inferSelect;
 
-export function extraView(extra: Extra, versions: Version[], { link, openQuestions }: Asked) {
+export function extraView(extra: Extra, versions: Version[], { link, openQuestions, answers }: Asked) {
   const latest = versions.at(-1)!;
   const approved = versions.find((v) => v.id === extra.currentApprovedVersionId);
+  const answered = versions.findLast((v) => answers.has(v.id));
   const content = contentOf(latest);
   return {
     id: extra.id,
@@ -237,6 +239,8 @@ export function extraView(extra: Extra, versions: Version[], { link, openQuestio
       : null,
     openQuestions,
     unseenAnswer: extra.unseenAnswer,
+    /** The newest version the client answered. A change can already be waiting on top of it. */
+    answered: answered ? { number: answered.number, title: titleOf(contentOf(answered)), decision: answers.get(answered.id)!.decision } : null,
     /** What a change starts from when the newest version only cancels. */
     approvedContent: latest.cancels && approved && !approved.cancels ? contentOf(approved) : null,
     /** The signed version in force. Until a newer one is signed, this is the only price that counts. */
@@ -284,8 +288,17 @@ export function listExtras(businessId: string, jobId?: string): ExtraView[] {
       .groupBy(questions.versionId)
       .all(),
   );
+  const answers = mine(
+    getDb()
+      .select({ versionId: decisions.versionId, decision: decisions.decision })
+      .from(decisions)
+      .innerJoin(extraVersions, eq(extraVersions.id, decisions.versionId))
+      .innerJoin(extras, eq(extras.id, extraVersions.extraId))
+      .where(eq(extras.businessId, businessId))
+      .all(),
+  );
   return [...byExtra.values()].map(({ extra, versions }) => {
     const { id } = versions.at(-1)!;
-    return extraView(extra, versions, { link: links.get(id), openQuestions: asked.get(id)?.n ?? 0 });
+    return extraView(extra, versions, { link: links.get(id), openQuestions: asked.get(id)?.n ?? 0, answers });
   });
 }
