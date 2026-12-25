@@ -14,18 +14,21 @@ export function extraPage(businessId: string, id: string) {
   const job = getJob(businessId, extra.jobId);
   const versions = versionsOf(tx, id);
   const latest = versions.at(-1)!;
-  const decision = decisionOf(tx, latest.id);
-  const link = newestLink(tx, latest.id);
+  // While a change is being drafted, the page still shows what the client was last shown.
+  const seen = versions.findLast((version) => version.lockedAt) ?? null;
+  const decision = seen && decisionOf(tx, seen.id);
+  const link = seen && newestLink(tx, seen.id);
   const events = eventsOf(tx, id);
   const names = new Set(events.map((event) => event.type));
   return {
     job,
     view: listExtras(businessId, extra.jobId).find((e) => e.id === id)!,
     latest,
-    content: contentOf(latest),
+    seen,
+    photoIds: seen ? contentOf(seen).photoIds : [],
     decision: decision ? decisionView(decision) : null,
     link: link && linkWorks(link) ? { id: link.id, url: linkUrl(link), seenAt: link.firstSeenAt, expiresAt: link.viewUntil ?? link.expiresAt } : null,
-    questions: questionsOf(tx, latest.id).map(questionView),
+    questions: seen ? questionsOf(tx, seen.id).map(questionView) : [],
     lateAnswer: names.has("late_answer"),
     overlap: names.has("offline_overlap"),
     history: events

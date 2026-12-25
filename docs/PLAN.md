@@ -255,7 +255,7 @@ Each ends with typecheck, lint, unit tests green, then commit and push.
 - [x] **F8 Sync and offline.** Outbox, `/api/sync`, service worker, status line, expired-login pause, logout warning. *Done when* browser tests pass for: capture offline then reconnect; reply lost after the server saved; two tabs; reload mid-upload. Each ends with exactly one extra and the right photos.
 - [x] **F9 Sign on this phone + locked record.** Client view, drawn/typed signature, decline, fingerprints, triggers. *Done when* the fast path test passes at **6 touches or fewer** and custom at 9 or fewer, offline signing syncs once, and raw SQL cannot alter a signed row.
 - [x] **F10 Private link.** Create, share/copy, expire, turn off, client page, approve, decline with reason, question and answer, "seen", "Needs you" count. *Done when* tests cover expired, revoked, guessed, reused and simultaneous use, a preview fetch leaves no trace, and the link path is **5 touches or fewer**.
-- [ ] **F11 New versions and work gate.** Revise, revoke old links, old-versus-new for the client, plates everywhere, own-risk record.
+- [x] **F11 New versions and work gate.** Revise, revoke old links, old-versus-new for the client, plates everywhere, own-risk record.
 - [ ] **F12 Job ledger.** Totals, days, waiting, at risk, billed/unbilled, history per extra. *Done when* the ten-step example passes through the API, not only the pure functions.
 - [ ] **F13 Record and summary.** Print pages for A4 and Letter, client's own copy, `Check record`. *Done when* changing a photo file on disk is detected and a Bangla and a Greek name print correctly.
 - [ ] **F14 Landing page, demo data, README.** Honest landing page with real screens, `pnpm seed`, home-screen manifest check, README with setup, limits and phone testing. *Done when* the finish checks below pass.
@@ -290,3 +290,7 @@ Each ends with typecheck, lint, unit tests green, then commit and push.
 - **F10, copy links.** After an answer the link becomes the client's read-only copy for 90 days and keeps working when a later version is started. A link turned off when an edit began stays off if the edit is thrown away; the contractor makes a new one.
 - **F10, the contractor's own login can't answer by link.** They can open the link to see what the client sees, but it doesn't count as seen and the answer buttons are left out.
 - **F10, `Send link`** needs signal only for the link itself. The draft is saved on the phone either way.
+- **F11, changing and cancelling happen on the phone,** so there is no `POST /revise` route. The phone opens a copy of the last version; until something in it changes, nothing is sent and the client's link keeps working. The first real change makes the server retire the open version, turn off its link and start the next one.
+- **F11, asking again needs a change.** A new version that is the same as the last one isn't sent, unless the client declined it.
+- **F11, starting at own risk** is recorded once per version round and keeps that draft from being deleted. It ends when the client signs.
+- **F11, two phones editing one draft.** If both change it before syncing, the later one is told so and keeps its own text until its owner changes something again; nothing is overwritten silently.

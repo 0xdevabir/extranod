@@ -51,7 +51,7 @@ export function createLink(businessId: string, versionId: string, rev: number) {
 
     if (version.status === "draft") {
       if (extra.rev !== rev) throw new AppError(409, "changed", "This extra was changed on another phone. Open it again before you send it.");
-      const problem = notReady(contentOf(version), job.id);
+      const problem = notReady(contentOf(version), job.id, version.cancels);
       if (problem) throw new AppError(422, "not_ready", problem);
       version = lockVersion(tx, extra, version.id, aroundOf(tx, job));
     } else if (version.status === "superseded" || (version.status === "sent" && version.id !== latest.id)) {

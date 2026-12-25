@@ -1,4 +1,4 @@
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { devices, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import sharp from "sharp";
 import type { Bootstrap } from "../src/server/bootstrap";
 
@@ -83,3 +83,9 @@ export async function countTouches(page: Page): Promise<() => Promise<number>> {
 }
 /** The shutter and "use photo" happen in the phone's own camera, where a test can't see them. */
 export const CAMERA_TOUCHES = 2;
+
+/** The client on their own phone: no login, no cookies. */
+export async function clientPhone(browser: Browser): Promise<{ client: Page; close: () => Promise<void> }> {
+  const context = await browser.newContext({ ...devices["Pixel 7"], locale: "en-GB" });
+  return { client: await context.newPage(), close: () => context.close() };
+}

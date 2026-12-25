@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { LocalTime } from "@/components/local-time";
 import { Notice } from "@/components/notice";
 import { ShareLink } from "@/components/share-link";
+import { StartAnyway } from "@/components/start-anyway";
 import { ApiError, callApi } from "@/lib/api-client";
 import type { ExtraPage } from "@/server/extra-page";
 import type { QuestionView } from "@/server/links";
@@ -37,6 +38,11 @@ export function MarkOpened({ id }: { id: string }) {
     void callApi(`/api/extras/${id}/opened`, { method: "POST" }).catch(() => {});
   }, [id]);
   return null;
+}
+
+export function RiskForm({ id, client }: { id: string; client: string }) {
+  const router = useRouter();
+  return <StartAnyway id={id} client={client} after={() => router.refresh()} />;
 }
 
 export function LinkPanel({

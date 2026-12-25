@@ -12,7 +12,7 @@ import { preparePhoto } from "./image";
 import { findWork, isEmpty, kick, sendNow, setUpSync, type Problem, type Waiting } from "./sync";
 
 /** Bump when the shape of the bootstrap answer changes, so an old copy on a phone is not misread. */
-const BOOT_KEY = "boot-5";
+const BOOT_KEY = "boot-6";
 
 export type AppState = {
   /** "blocked" means this browser refuses to store anything. */
@@ -100,8 +100,10 @@ let savedCount = 0;
 async function tidy(boot: Bootstrap): Promise<void> {
   const local = getLocalDb();
   for (const draft of await local.getAll("drafts")) {
-    if (draft.rev !== draft.syncedRev || draft.untouched) continue;
     const extra = boot.extras.find((e) => e.id === draft.id);
+    // A copy nobody has changed is only worth keeping while it matches the server.
+    if (draft.untouched && extra?.rev !== draft.rev) await local.delete("drafts", draft.id);
+    if (draft.rev !== draft.syncedRev || draft.untouched) continue;
     const locked = extra?.rev === draft.rev && extra.latest.id === draft.versionId && extra.latest.status !== "draft";
     // The answer may be older than what another tab has just saved, unless it shows this very draft as sent.
     if (!locked && Date.now() - Date.parse(draft.updatedAt) < 60_000) continue;
@@ -316,6 +318,51 @@ export async function openServerDraft(id: string): Promise<boolean> {
   return true;
 }
 
+/**
+ * Copies the newest version to this phone so it can be changed. Nothing reaches the server, and the client's link
+ * keeps working, until something really is changed. Returns a sentence if it couldn't.
+ */
+export function startRevision(id: string): Promise<string | null> {
+  return startVersion(id, false, (extra) => extra.approvedContent ?? extra.latest.content);
+}
+
+/** A version with nothing in it, which takes the extra off the job once the client signs. */
+export function startCancel(id: string): Promise<string | null> {
+  return startVersion(id, true, (extra) => {
+    if (!extra.approved) return null;
+    const { reason, money } = extra.latest.content;
+    const title = titleOf(extra.approvedContent ?? extra.latest.content);
+    return { description: `Cancelled: ${title}`.slice(0, 500), reason, money, addedDays: 0, lines: [], photoIds: [] };
+  });
+}
+
+type Extra = Bootstrap["extras"][number];
+async function startVersion(id: string, cancels: boolean, make: (extra: Extra) => DraftContent | null): Promise<string | null> {
+  await refresh();
+  if (state.signed.some((item) => item.extraId === id && !item.done)) return "The signature on this phone has to be saved first. Try again when there is signal.";
+  const extra = state.boot?.extras.find((e) => e.id === id);
+  if (!extra) return "This extra couldn't be opened on this phone. Check your signal and try again.";
+  if (extra.latest.status === "draft") {
+    await openServerDraft(id);
+    return null;
+  }
+  const content = make(extra);
+  if (!content) return "The client hasn't signed this extra, so there is nothing to cancel.";
+  const now = new Date().toISOString();
+  const tx = getLocalDb().transaction("drafts", "readwrite");
+  const mine = await tx.store.get(id);
+  // A change already begun here is carried on with, not thrown away.
+  if (!mine || mine.untouched || mine.versionId === extra.latest.id) {
+    await tx.store.put({
+      id, versionId: newId(), jobId: extra.jobId, rev: extra.rev, syncedRev: extra.rev, content, createdAt: now, updatedAt: now,
+      awaitingPhoto: false, untouched: true, cancels, problem: null,
+    });
+  }
+  await tx.done;
+  await changed();
+  return null;
+}
+
 /** Moving to a job also takes that job's currency, unless something is already priced. */
 export async function chooseJob(id: string, jobId: string): Promise<void> {
   const money = moneyForJob(jobId);
@@ -328,7 +375,7 @@ export async function discardDraft(id: string): Promise<void> {
   await tx.objectStore("drafts").delete(id);
   await deletePhotosOf(tx.objectStore("photos"), id);
   // It may already be on the server, or on its way there.
-  if (draft && draft.jobId && !draft.awaitingPhoto) {
+  if (draft && draft.jobId && !draft.awaitingPhoto && !draft.untouched) {
     await tx.objectStore("outbox").put({ opId: newId(), extraId: id, type: "discard_draft", problem: null, createdAt: new Date().toISOString() });
   }
   await tx.done;
@@ -385,6 +432,18 @@ export async function sendLink(id: string): Promise<string> {
   if (draft.rev !== draft.syncedRev || photos.some((photo) => photo.state !== "uploaded")) throw stop("This extra has just changed. Try again.");
   const { url } = await callApi<{ url: string }>(`/api/versions/${draft.versionId}/link`, { body: { rev: draft.syncedRev } });
   return url;
+}
+
+/** An extra has to be on the server before "started without approval" can be recorded against it. */
+export async function saveForOwnRisk(id: string): Promise<void> {
+  const stop = (message: string) => new ApiError(409, "not_saved", message);
+  const draft = await getLocalDb().get("drafts", id);
+  if (!draft?.jobId) throw stop("Choose the job first.");
+  if (isEmpty(draft)) throw stop("Add a photo or a price first, so it is clear what was started.");
+  await finishPhotos();
+  await sendNow(id);
+  const problem = (await getLocalDb().get("drafts", id))?.problem;
+  if (problem) throw stop(problem);
 }
 
 /** Keeps the untouched file first, then makes it smaller, so a flat battery loses nothing. */

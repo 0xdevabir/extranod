@@ -44,13 +44,14 @@ export function SignView({ extraId, draft, job }: { extraId: string; draft: Loca
       <div className="grid gap-5 pt-2" role="status">
         <h1 className="text-3xl">{row.latest.status === "approved" ? "Thank you, that's signed" : "Thank you, that's recorded"}</h1>
         <GatePlate gate={gate} />
+        {/* Above the notice, which goes away once saved: a button must not move under a thumb. */}
+        {handBack}
         {row.unsavedAnswer && (
           <Notice>
             <p className="font-bold">Signed on this phone, not saved yet.</p>
             <p>Keep this phone and don&apos;t clear the browser. It saves by itself when there is signal and ExtraNod is open.</p>
           </Notice>
         )}
-        {handBack}
       </div>
     );
   }

@@ -5,9 +5,10 @@ import { ServiceWorker } from "@/components/service-worker";
 import { JobForm } from "@/components/job-form";
 import { Logo } from "@/components/logo";
 import { Notice } from "@/components/notice";
-import { listenForPhotoProblems, openServerDraft, refresh, start, useApp } from "@/lib/offline/store";
-import { useView } from "@/lib/use-view";
+import { listenForPhotoProblems, openServerDraft, refresh, start, startCancel, startRevision, useApp } from "@/lib/offline/store";
+import { go, useView } from "@/lib/use-view";
 import { currentJob } from "@/lib/who";
+import { CancelView } from "./cancel-view";
 import { HomeView } from "./home-view";
 import { JobsView } from "./jobs-view";
 import { PriceView } from "./price-view";
@@ -24,17 +25,28 @@ export function AppClient() {
   }, []);
 
   // Started on another phone, so only the server has it.
-  const missing = phase === "ready" && !!view.extraId && !drafts.some((d) => d.id === view.extraId) && !removed.includes(view.extraId) && !signed.some((item) => item.extraId === view.extraId);
+  const making = view.name === "change" || view.name === "cancel";
+  const missing = phase === "ready" && !making && !!view.extraId && !drafts.some((d) => d.id === view.extraId) && !removed.includes(view.extraId) && !signed.some((item) => item.extraId === view.extraId);
   useEffect(() => {
     if (missing) void openServerDraft(view.extraId!);
   }, [missing, view.extraId]);
 
-  if (phase === "starting") {
+  // Coming from the page about one extra, to make its next version.
+  useEffect(() => {
+    if (phase !== "ready" || !making || !view.extraId) return;
+    const id = view.extraId;
+    void (view.name === "cancel" ? startCancel(id) : startRevision(id)).then((trouble) => {
+      setProblem(trouble);
+      go(trouble ? "home" : "price", trouble ? null : id, { replace: true });
+    });
+  }, [phase, making, view.name, view.extraId]);
+
+  if (phase === "starting" || making) {
     return (
       <>
         <Logo />
         <p className="mt-8" aria-live="polite">
-          Opening your jobs
+          {making ? "Opening this extra" : "Opening your jobs"}
         </p>
       </>
     );
@@ -58,6 +70,7 @@ export function AppClient() {
 
   let screen: React.ReactNode;
   if (view.name === "jobs") screen = <JobsView current={draft ? (boot?.jobs.find((j) => j.id === draft.jobId) ?? null) : job} extraId={view.extraId} />;
+  else if (view.name === "price" && draft?.cancels) screen = <CancelView key={draft.id} draft={draft} job={boot?.jobs.find((j) => j.id === draft.jobId) ?? null} />;
   else if (view.name === "price" && draft) screen = <PriceView key={draft.id} draft={draft} job={boot?.jobs.find((j) => j.id === draft.jobId) ?? null} />;
   else if (view.name === "sign" && view.extraId) screen = <SignView key={view.extraId} extraId={view.extraId} draft={draft ?? null} job={boot?.jobs.find((j) => j.id === draft?.jobId) ?? null} />;
   else if (boot && !boot.jobs.length && reachable && !drafts.length) {

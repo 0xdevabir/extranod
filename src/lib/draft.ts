@@ -80,9 +80,9 @@ export function visibleLines(lines: DraftLine[], price: Price): VisibleLine[] {
 }
 
 /** The first thing that stops this extra from being shown to a client, in words the contractor can act on. */
-export function notReady(content: DraftContent, jobId: string | null): string | null {
+export function notReady(content: DraftContent, jobId: string | null, cancels = false): string | null {
   if (!jobId) return "Choose the job first.";
-  if (!content.lines.length) return "Add a price first.";
+  if (!content.lines.length && !cancels) return "Add a price first.";
   if (!content.money) return "Your currency hasn't loaded yet. Open ExtraNod once with signal.";
   if (content.lines.some((line) => !line.description.trim())) return "Say what the extra is.";
   if (content.lines.some((line) => line.unitMinor === null)) return "Type a price.";

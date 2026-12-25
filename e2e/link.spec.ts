@@ -1,5 +1,5 @@
-import { devices, expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { boot, CAMERA_TOUCHES, countTouches, expectSaved, photograph, setUp, sign } from "./helpers";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { boot, CAMERA_TOUCHES, clientPhone, countTouches, expectSaved, photograph, setUp, sign } from "./helpers";
 
 type Shared = { title: string; text: string; url: string };
 
@@ -22,12 +22,6 @@ async function sendLink(page: Page, context: BrowserContext): Promise<string> {
   await page.getByRole("button", { name: "Send link" }).tap();
   await expect(page.getByRole("heading", { name: "The link is ready" })).toBeVisible();
   return page.getByLabel("Private link").inputValue();
-}
-
-/** The client on their own phone: no login, no cookies. */
-async function clientPhone(browser: Browser): Promise<{ client: Page; close: () => Promise<void> }> {
-  const context = await browser.newContext({ ...devices["Pixel 7"], locale: "en-GB" });
-  return { client: await context.newPage(), close: () => context.close() };
 }
 
 test("link path: 5 touches or fewer, and the client approves on their own phone", async ({ page, context, browser }) => {

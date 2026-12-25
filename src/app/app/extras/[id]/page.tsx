@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PriceTable } from "@/components/client-view";
 import { GatePlate } from "@/components/gate-plate";
@@ -16,7 +17,7 @@ import { requireSession } from "@/server/auth";
 import { isLocalAddress } from "@/server/env";
 import { extraPage } from "@/server/extra-page";
 import { orNotFound } from "@/server/page";
-import { LinkPanel, MarkOpened, QuestionList } from "./actions";
+import { LinkPanel, MarkOpened, QuestionList, RiskForm } from "./actions";
 
 export const metadata: Metadata = { title: "Extra" };
 
@@ -25,9 +26,11 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ new?: st
 export default async function ExtraPage({ params, searchParams }: Props) {
   const { id } = await params;
   const { businessId, business } = await requireSession(`/app/extras/${id}`);
-  const { job, view, latest, content, decision, link, questions, lateAnswer, overlap, history } = orNotFound(() => extraPage(businessId, id));
-  if (latest.status === "draft") redirect(`/app?v=price&x=${id}`);
+  const { job, view, latest, seen, photoIds, decision, link, questions, lateAnswer, overlap, history } = orNotFound(() => extraPage(businessId, id));
+  if (!seen) redirect(`/app?v=price&x=${id}`);
 
+  const drafting = latest.status === "draft";
+  const cancelled = !drafting && latest.cancels && latest.status === "approved";
   const client = job.clientName || "your client";
   const gate = gateFor({ latest, approvedNumber: view.approved?.number ?? null, ownRisk: view.ownRisk, clientName: job.clientName });
   const about = `${job.name}, extra ${view.number}${latest.number > 1 ? `, version ${latest.number}` : ""}`;
@@ -40,6 +43,11 @@ export default async function ExtraPage({ params, searchParams }: Props) {
       <Refresh everyMs={30_000} />
       <div className="grid gap-6">
         <GatePlate gate={gate} />
+        {drafting && (
+          <Link className="btn btn-main" href={`/app?v=price&x=${id}`}>
+            Carry on with version {latest.number}
+          </Link>
+        )}
         {overlap && (
           <Notice info>
             This was signed without signal while the extra was being changed on another phone. What the client signed was kept as its own version. Check
@@ -53,8 +61,8 @@ export default async function ExtraPage({ params, searchParams }: Props) {
             <SignedBlock decision={decision} clientName={job.clientName} />
           </div>
         )}
-        <LinkPanel
-          versionId={latest.id}
+        {(!drafting || (decision && link)) && <LinkPanel
+          versionId={seen.id}
           rev={view.rev}
           link={link}
           decided={!!decision}
@@ -62,19 +70,46 @@ export default async function ExtraPage({ params, searchParams }: Props) {
           share={{ title: decision ? "Your copy" : "Extra work to approve", text: decision ? `${business.name}: your copy of extra work on ${job.name}.` : shareText(business.name, job.name) }}
           isNew={(await searchParams).new === "1"}
           isLocal={isLocalAddress()}
-        />
+        />}
         <section>
-          <h2 className="text-xl">What {client} {decision ? "saw" : "sees"}</h2>
-          <Photos urls={content.photoIds.map((photoId) => `/api/photos/${photoId}`)} />
+          <h2 className="text-xl">What {client} {decision || drafting ? "saw" : "sees"}{drafting && ` in version ${seen.number}`}</h2>
+          <Photos urls={photoIds.map((photoId) => `/api/photos/${photoId}`)} />
           <p className="mt-3">
-            {REASONS[latest.reason]}. {latest.addedDays ? `${daysText(latest.addedDays)} ${latest.addedDays > 0 ? "added" : "saved"}.` : "No added days."}
+            {seen.cancels ? "A request to cancel this extra." : `${REASONS[seen.reason]}. ${seen.addedDays ? `${daysText(seen.addedDays)} ${seen.addedDays > 0 ? "added" : "saved"}.` : "No added days."}`}
           </p>
-          {!latest.cancels && (
+          {!seen.cancels && (
             <div className="mt-2">
-              <PriceTable shown={{ ...latest, lines: JSON.parse(latest.linesJson) as VisibleLine[] }} />
+              <PriceTable shown={{ ...seen, lines: JSON.parse(seen.linesJson) as VisibleLine[] }} />
             </div>
           )}
         </section>
+        {!drafting && !cancelled && !job.archivedAt && (
+          <section>
+            <h2 className="mb-2 text-xl">Change it</h2>
+            <p className="mb-3">
+              {view.approved
+                ? `A change makes a new version. What ${client} signed stays in force until they sign the new one.`
+                : latest.status === "sent"
+                  ? `A change makes a new version, and the link to this one stops working.`
+                  : `Change the price or the work and ask again.`}
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Link className="btn" href={`/app?v=change&x=${id}`}>
+                {latest.status === "declined" ? "Change it and ask again" : "Change this extra"}
+              </Link>
+              {view.approved && !latest.cancels && (
+                <Link className="btn btn-quiet" href={`/app?v=cancel&x=${id}`}>
+                  Cancel this extra
+                </Link>
+              )}
+            </div>
+            {latest.status !== "approved" && !latest.cancels && !view.ownRisk && (
+              <div className="mt-2">
+                <RiskForm id={id} client={client} />
+              </div>
+            )}
+          </section>
+        )}
         <section>
           <h2 className="mb-2 text-xl">History</h2>
           <ol className="grid gap-2">

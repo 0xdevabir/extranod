@@ -1,26 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { BackIcon, ChevronIcon, LinkIcon, PenIcon, PlusIcon } from "@/components/icons";
+import { useEffect, useState } from "react";
+import { BackIcon, ChevronIcon, PlusIcon } from "@/components/icons";
+import { GatePlate } from "@/components/gate-plate";
 import { Notice } from "@/components/notice";
-import { shareLink } from "@/components/share-link";
+import { StartAnyway } from "@/components/start-anyway";
 import { Choices, Field } from "@/components/ui/field";
 import { Stepper } from "@/components/ui/stepper";
-import { ApiError, callApi } from "@/lib/api-client";
-import { daysText, MAX_DAYS, MAX_LINES, notReady, priceOf, taxLabel, titleOf, type DraftContent, type DraftLine } from "@/lib/draft";
+import { callApi } from "@/lib/api-client";
+import { daysText, MAX_DAYS, MAX_LINES, priceOf, taxLabel, titleOf, type DraftContent, type DraftLine } from "@/lib/draft";
+import { gateFor } from "@/lib/gate";
 import { newId } from "@/lib/id";
-import { shareText } from "@/lib/link-note";
 import { formatMoney } from "@/lib/money";
 import type { LocalDraft } from "@/lib/offline/db";
-import { discardDraft, moneyForJob, refresh, sendLink, updateDraft, useApp } from "@/lib/offline/store";
+import { discardDraft, moneyForJob, refresh, saveForOwnRisk, updateDraft, useApp } from "@/lib/offline/store";
 import { REASONS, type Reason } from "@/lib/types";
 import { go } from "@/lib/use-view";
+import type { ExtraView } from "@/server/extras";
 import type { JobView } from "@/server/jobs";
 import type { SavedItem } from "@/server/saved-items";
 import { LineCard } from "./line-card";
 import { PhotoStrip } from "./photo-strip";
+import { SendBar } from "./send-bar";
 
 const isBlank = (line: DraftLine) => !line.description.trim() && line.unitMinor === null;
 const isFrom = (line: DraftLine, item: SavedItem) =>
@@ -47,21 +49,10 @@ function pick(lines: DraftLine[], item: SavedItem, items: SavedItem[]): DraftLin
 }
 
 export function PriceView({ draft, job }: { draft: LocalDraft; job: JobView | null }) {
-  const { boot, reachable } = useApp();
-  const router = useRouter();
+  const { boot } = useApp();
   const { content } = draft;
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
-  const sent = useRef(false);
-  // Once it is sent the draft is finished here, but only drop it after this screen has gone.
-  useEffect(
-    () => () => {
-      if (sent.current) void refresh();
-    },
-    [],
-  );
-  const [asked, setAsked] = useState(false);
-  const stopped = asked ? notReady(content, draft.jobId) : null;
+  const known = boot?.extras.find((extra) => extra.id === draft.id);
+  const version = !known ? 1 : known.latest.status === "draft" ? known.latest.number : known.latest.number + 1;
   const [details, setDetails] = useState(content.description);
   const money = content.money;
   const price = priceOf(content);
@@ -80,35 +71,24 @@ export function PriceView({ draft, job }: { draft: LocalDraft; job: JobView | nu
     if (needsMoney) void updateDraft(draft.id, (c) => (c.money ? c : { ...c, money: moneyForJob(draft.jobId) }));
   }, [needsMoney, draft.id, draft.jobId]);
 
-  async function send() {
-    if (notReady(content, draft.jobId)) return setAsked(true);
-    setSending(true);
-    setSendError(null);
-    try {
-      const url = await sendLink(draft.id);
-      sent.current = true;
-      await shareLink({ title: "Extra work to approve", text: shareText(boot!.business.name, job!.name), url });
-      router.push(`/app/extras/${draft.id}?new=1`);
-    } catch (error) {
-      setSendError(error instanceof ApiError ? error.message : "That didn't work. Nothing was sent. Try again.");
-      setSending(false);
-    }
-  }
-
   return (
     <div className="pb-48">
       <button className="-ml-2 inline-flex min-h-14 items-center gap-1 pr-3 font-bold text-chalk underline" onClick={() => go("home")}>
         <BackIcon /> Extras
       </button>
-      <button
-        className="mb-4 flex min-h-14 w-full items-center justify-between gap-2 border-y border-kerb text-left"
-        onClick={() => go("jobs", draft.id)}
-      >
-        <span className="min-w-0 truncate">
-          Job: <strong>{job?.name ?? "choose one"}</strong>
-        </span>
-        <ChevronIcon />
-      </button>
+      {known && version > 1 ? (
+        <VersionNote known={known} version={version} client={job?.clientName || "the client"} jobName={job?.name ?? ""} />
+      ) : (
+        <button
+          className="mb-4 flex min-h-14 w-full items-center justify-between gap-2 border-y border-kerb text-left"
+          onClick={() => go("jobs", draft.id)}
+        >
+          <span className="min-w-0 truncate">
+            Job: <strong>{job?.name ?? "choose one"}</strong>
+          </span>
+          <ChevronIcon />
+        </button>
+      )}
       <PhotoStrip draft={draft} />
 
       {!money ? (
@@ -226,45 +206,53 @@ export function PriceView({ draft, job }: { draft: LocalDraft; job: JobView | nu
         </div>
       </details>
 
-      <button
-        className="btn btn-quiet mt-4 w-full"
-        onClick={() => void discardDraft(draft.id).then(() => go("home", null, { replace: true }))}
-      >
-        Delete this draft
-      </button>
-
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-kerb bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto max-w-[25.5rem]">
-          <p className="mb-2 flex items-baseline justify-between gap-3" aria-live="polite">
-            <span>
-              Total
-              {money && money.taxMode !== "none" && <span className="block text-sm">with {taxLabel(money)}</span>}
-            </span>
-            <span className="figures text-3xl">{money && price ? formatMoney(price.totalMinor, money.currency) : "None yet"}</span>
-          </p>
-          {(stopped || (reachable && sendError)) && (
-            <p className="mb-2 font-bold" role="alert">
-              {stopped ?? sendError}
-            </p>
-          )}
-          {!reachable && <p className="mb-2 text-sm">Send link needs signal. You can still get a signature on this phone.</p>}
-          <div className="grid grid-cols-[3fr_2fr] gap-2">
-            <button
-              className="btn btn-main px-2"
-              disabled={sending}
-              onClick={() => {
-                if (notReady(content, draft.jobId)) setAsked(true);
-                else go("sign", draft.id);
-              }}
-            >
-              <PenIcon /> Get signature
-            </button>
-            <button className="btn px-2" disabled={sending} onClick={() => void send()}>
-              <LinkIcon /> {sending ? "Saving" : "Send link"}
-            </button>
-          </div>
+      {known?.ownRisk ? (
+        <div className="mt-6">
+          <GatePlate
+            small
+            gate={gateFor({ latest: { number: version, status: "draft", cancels: false }, approvedNumber: known.approved?.number ?? null, ownRisk: known.ownRisk, clientName: job?.clientName ?? null })}
+          />
         </div>
-      </div>
+      ) : (
+        <StartAnyway id={draft.id} client={job?.clientName || "your client"} before={() => saveForOwnRisk(draft.id)} after={refresh} />
+      )}
+      {!(known?.ownRisk && version === 1) && (
+        <button
+          className="btn btn-quiet mt-4 w-full"
+          onClick={() => void discardDraft(draft.id).then(() => go("home", null, { replace: true }))}
+        >
+          {version > 1 ? `Keep version ${version - 1} as it is` : "Delete this draft"}
+        </button>
+      )}
+
+      <SendBar draft={draft} job={job}>
+        <span>
+          Total
+          {money && money.taxMode !== "none" && <span className="block text-sm">with {taxLabel(money)}</span>}
+        </span>
+        <span className="figures text-3xl">{money && price ? formatMoney(price.totalMinor, money.currency) : "None yet"}</span>
+      </SendBar>
+    </div>
+  );
+}
+
+/** Says what happens to the version the client already has. */
+function VersionNote({ known, version, client, jobName }: { known: ExtraView; version: number; client: string; jobName: string }) {
+  const { approved, latest } = known;
+  return (
+    <div className="mb-4 border-y border-kerb py-3">
+      <h1 className="text-2xl">
+        Extra {known.number}, version {version}
+      </h1>
+      <p>{jobName}</p>
+      <p className="mt-2">
+        {approved
+          ? `Version ${approved.number} at ${formatMoney(approved.totalMinor, latest.content.money!.currency)} stays approved until ${client} signs this one.`
+          : `This takes the place of version ${version - 1}. Its link stops working as soon as you change something.`}
+      </p>
+      <Link className="inline-flex min-h-12 items-center" href={`/app/extras/${known.id}`}>
+        See its history
+      </Link>
     </div>
   );
 }

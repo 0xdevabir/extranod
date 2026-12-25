@@ -1,12 +1,13 @@
 import "server-only";
 import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { canonicalJson } from "@/lib/canonical";
 import { priceOf, titleOf, visibleLines, type DraftContent, type DraftLine } from "@/lib/draft";
 import type { saveDraftInput } from "@/lib/schemas";
 import { getDb, write, type Db } from "./db";
 import { AppError, notFound } from "./errors";
 import { addEvent } from "./events";
-import { getJob, type Job } from "./jobs";
+import { getJob, nowIso, type Job } from "./jobs";
 import { deletePhotoFiles } from "./photos";
 import { approvalLinks, businesses, decisions, extras, extraVersions, jobs, photos, questions } from "./schema";
 
@@ -96,6 +97,9 @@ export function retire(tx: Db, version: Version): void {
   if (version.status !== "approved") tx.update(extraVersions).set({ status: "superseded" }).where(eq(extraVersions.id, version.id)).run();
 }
 
+const pickFields = (version: Version, fields: ReturnType<typeof versionFields>) =>
+  Object.fromEntries((Object.keys(fields) as (keyof typeof fields)[]).map((key) => [key, version[key]]));
+
 /** Safe to repeat: the same or an older `rev` changes nothing. */
 export function saveDraft(businessId: string, input: SaveDraft) {
   return write((tx) => {
@@ -117,6 +121,9 @@ export function saveDraft(businessId: string, input: SaveDraft) {
     const extra = getExtra(businessId, input.extraId, tx);
     const versions = versionsOf(tx, extra.id);
     const latest = versions.at(-1)!;
+    if (input.rev === extra.rev && !latest.lockedAt && canonicalJson(fields) !== canonicalJson(pickFields(latest, fields))) {
+      throw new AppError(409, "changed", "This extra was also changed on another phone. Change anything here to keep what this phone has.");
+    }
     if (input.rev <= extra.rev) return { number: extra.number, versionId: latest.id };
     if (input.cancels && !extra.currentApprovedVersionId) throw nothingToCancel();
 
@@ -177,6 +184,20 @@ export function discardDraft(businessId: string, extraId: string) {
   return { discarded: true };
 }
 
+/** Work began without a signature. Records who decided it, once. The plate stays red until the client signs. */
+export function startAtOwnRisk(businessId: string, id: string, decidedBy: string) {
+  return write((tx) => {
+    const extra = getExtra(businessId, id, tx);
+    const latest = versionsOf(tx, id).at(-1)!;
+    if (latest.status === "approved") throw new AppError(409, "approved", "The client has signed this, so nothing is at risk.");
+    if (latest.cancels) throw new AppError(409, "cancelling", "This version cancels the extra, so there is no work to start.");
+    if (extra.riskStartedAt) throw new AppError(409, "already_started", `It is already recorded that ${extra.riskDecidedBy} decided to start.`);
+    tx.update(extras).set({ riskStartedAt: nowIso(), riskDecidedBy: decidedBy }).where(eq(extras.id, id)).run();
+    addEvent(tx, id, "risk", { by: decidedBy, version: latest.number });
+    return { started: true };
+  });
+}
+
 export function markOpened(businessId: string, id: string) {
   return write((tx) => {
     getExtra(businessId, id, tx);
@@ -199,7 +220,8 @@ export function extraView(extra: Extra, versions: Version[], { link, openQuestio
     number: extra.number,
     rev: extra.rev,
     billedMinor: extra.billedMinor,
-    ownRisk: extra.riskStartedAt ? { startedAt: extra.riskStartedAt, decidedBy: extra.riskDecidedBy ?? "" } : null,
+    // Once signed there is no risk left; the history still says who started early.
+    ownRisk: extra.riskStartedAt && latest.status !== "approved" ? { startedAt: extra.riskStartedAt, decidedBy: extra.riskDecidedBy ?? "" } : null,
     latest: {
       id: latest.id,
       number: latest.number,
@@ -215,6 +237,8 @@ export function extraView(extra: Extra, versions: Version[], { link, openQuestio
       : null,
     openQuestions,
     unseenAnswer: extra.unseenAnswer,
+    /** What a change starts from when the newest version only cancels. */
+    approvedContent: latest.cancels && approved && !approved.cancels ? contentOf(approved) : null,
     approved: approved ? { number: approved.number, totalMinor: approved.totalMinor, addedDays: approved.addedDays } : null,
   };
 }
