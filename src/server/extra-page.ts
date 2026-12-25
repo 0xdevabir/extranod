@@ -1,0 +1,36 @@
+import "server-only";
+import { historyLine } from "@/lib/history";
+import { getDb } from "./db";
+import { eventsOf, type EventType } from "./events";
+import { contentOf, getExtra, listExtras, versionsOf } from "./extras";
+import { getJob } from "./jobs";
+import { linkUrl, linkWorks, newestLink, questionsOf, questionView } from "./links";
+import { decisionOf, decisionView } from "./records";
+
+/** Everything the contractor's page about one extra shows. */
+export function extraPage(businessId: string, id: string) {
+  const tx = getDb();
+  const extra = getExtra(businessId, id);
+  const job = getJob(businessId, extra.jobId);
+  const versions = versionsOf(tx, id);
+  const latest = versions.at(-1)!;
+  const decision = decisionOf(tx, latest.id);
+  const link = newestLink(tx, latest.id);
+  const events = eventsOf(tx, id);
+  const names = new Set(events.map((event) => event.type));
+  return {
+    job,
+    view: listExtras(businessId, extra.jobId).find((e) => e.id === id)!,
+    latest,
+    content: contentOf(latest),
+    decision: decision ? decisionView(decision) : null,
+    link: link && linkWorks(link) ? { id: link.id, url: linkUrl(link), seenAt: link.firstSeenAt, expiresAt: link.viewUntil ?? link.expiresAt } : null,
+    questions: questionsOf(tx, latest.id).map(questionView),
+    lateAnswer: names.has("late_answer"),
+    overlap: names.has("offline_overlap"),
+    history: events
+      .map((event) => ({ seq: event.seq, at: event.at, text: historyLine(event.type as EventType, JSON.parse(event.payloadJson), job.clientName) }))
+      .filter((line) => line.text !== null),
+  };
+}
+export type ExtraPage = ReturnType<typeof extraPage>;

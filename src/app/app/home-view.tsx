@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { CameraIcon, ChevronIcon } from "@/components/icons";
 import { Logo } from "@/components/logo";
 import { InstallHint } from "@/components/install-hint";
@@ -9,10 +9,11 @@ import { Notice } from "@/components/notice";
 import { PhotoInput } from "@/components/photo-input";
 import { newId } from "@/lib/id";
 import { mergeExtras } from "@/lib/offline/merge";
-import { addPhotos, discardDraft, startDraft, useApp } from "@/lib/offline/store";
+import { addPhotos, discardDraft, refresh, startDraft, useApp } from "@/lib/offline/store";
 import { go } from "@/lib/use-view";
 import type { JobView } from "@/server/jobs";
 import { ExtraRow } from "./extra-row";
+import { NeedsYou } from "./needs-you";
 import { SyncStatus } from "./sync-status";
 
 export function HomeView({ job }: { job: JobView | null }) {
@@ -20,7 +21,15 @@ export function HomeView({ job }: { job: JobView | null }) {
   const { boot, lostPhoto } = app;
   const nextId = useRef<string | null>(null);
   const jobId = job?.id ?? null;
-  const shown = mergeExtras(app).filter((row) => row.jobId === jobId || row.jobId === null);
+  const rows = mergeExtras(app);
+  const shown = rows.filter((row) => row.jobId === jobId || row.jobId === null);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   return (
     <div className="pb-32">
@@ -32,6 +41,7 @@ export function HomeView({ job }: { job: JobView | null }) {
       </header>
 
       <SyncStatus />
+      <NeedsYou rows={rows} jobs={boot?.jobs ?? []} />
       <button className="btn w-full justify-between text-left" onClick={() => go("jobs")}>
         <span className="min-w-0 truncate text-xl">{job ? job.name : "Choose job later"}</span>
         <ChevronIcon />

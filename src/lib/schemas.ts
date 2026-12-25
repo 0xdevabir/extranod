@@ -156,3 +156,21 @@ export const discardInput = z.object({ type: z.literal("discard_draft"), extraId
 export const syncInput = z.discriminatedUnion("type", [saveDraftInput, discardInput, decideInput]);
 export type SaveDraftInput = z.input<typeof saveDraftInput>;
 export type DecideInput = z.input<typeof decideInput>;
+
+export const linkInput = z.object({ rev: z.int().min(0).max(1e9) });
+export const questionInput = z.object({ id: uuid, body: cleanText(2, 1000, "Your question") });
+export const answerInput = z.object({ answer: cleanText(1, 1000, "Your answer") });
+/** An answer given on the client's own phone. */
+export const linkDecideInput = z
+  .object({
+    contentHash: z.string().regex(/^[0-9a-f]{64}$/),
+    shownJobTotalMinor: total,
+    decision: z.enum(["approved", "declined"]),
+    declineReason: cleanText(3, 500, "The reason").nullable(),
+    signerName: cleanText(2, 100, "Name"),
+    signature: signature.nullable(),
+    deviceAt: z.iso.datetime(),
+  })
+  .refine((d) => d.decision === "declined" || d.signature, "Sign in the box first.")
+  .refine((d) => d.decision === "approved" || d.declineReason, "Say why in a few words.");
+export type LinkDecideInput = z.input<typeof linkDecideInput>;

@@ -10,7 +10,9 @@ const WHY: Record<Shown["reason"], string> = {
   design_change: REASONS.design_change,
 };
 
-export function PriceTable({ shown }: { shown: Omit<Shown, "extraNumber"> }) {
+type Priced = Pick<Shown, "currency" | "lines" | "taxMode" | "taxName" | "taxRateMilliPct" | "netMinor" | "taxMinor" | "totalMinor">;
+
+export function PriceTable({ shown }: { shown: Priced }) {
   const { currency, lines, taxMode } = shown;
   const taxed = taxMode !== "none";
   const mixed = taxed && lines.some((line) => !line.taxable);
@@ -70,12 +72,15 @@ export function ClientView({
   shown,
   photos,
   jobTotalMinor,
+  decided,
   children,
 }: {
   shown: Shown;
   photos: React.ReactNode;
   /** The job's price now, before this answer. */
   jobTotalMinor: number;
+  /** Given once there is an answer: then this is a copy to keep, not a request. */
+  decided?: { heading: string; approved: boolean; jobTotalMinor: number };
   children?: React.ReactNode;
 }) {
   const { businessName, businessPhone, jobName, currency, cancels, replaces, addedDays, totalMinor } = shown;
@@ -90,7 +95,7 @@ export function ClientView({
           </a>
         )}
       </header>
-      <h1 className="text-3xl">{cancels ? "Please agree to cancel an extra" : "Extra work for your approval"}</h1>
+      <h1 className="text-3xl">{decided?.heading ?? (cancels ? "Please agree to cancel an extra" : "Extra work for your approval")}</h1>
       <p className="mt-1">
         {jobName}
         {shown.extraNumber !== null && `, extra ${shown.extraNumber}`}
@@ -111,12 +116,20 @@ export function ClientView({
       <dl className="mt-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-2">
         <dt>Added days</dt>
         <dd className="text-right font-bold">{addedDays ? `${daysText(addedDays)}${addedDays < 0 ? " fewer" : ""}` : "None"}</dd>
-        <dt>Your job total now</dt>
-        <dd className="figures text-right text-lg">{formatMoney(jobTotalMinor, currency)}</dd>
-        <dt>{cancels ? "Your job total without it" : "Your job total with this"}</dt>
-        <dd className="figures text-right text-lg">{formatMoney(jobTotalMinor + change, currency)}</dd>
+        {!decided && (
+          <>
+            <dt>Your job total now</dt>
+            <dd className="figures text-right text-lg">{formatMoney(jobTotalMinor, currency)}</dd>
+          </>
+        )}
+        {(!decided || decided.approved) && (
+          <>
+            <dt>{cancels ? "Your job total without it" : "Your job total with this"}</dt>
+            <dd className="figures text-right text-lg">{formatMoney(decided ? decided.jobTotalMinor : jobTotalMinor + change, currency)}</dd>
+          </>
+        )}
       </dl>
-      {change < 0 && <p className="mt-3 font-bold">Reduces your total by {formatMoney(-change, currency)}.</p>}
+      {!decided && change < 0 && <p className="mt-3 font-bold">Reduces your total by {formatMoney(-change, currency)}.</p>}
       {children}
     </article>
   );

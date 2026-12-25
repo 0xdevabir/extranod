@@ -199,3 +199,36 @@ export const extraEvents = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.extraId, t.seq] })],
 );
+
+/** A private link to one version. The link itself is never stored, only a fingerprint of it. */
+export const approvalLinks = sqliteTable(
+  "approval_links",
+  {
+    id: text("id").primaryKey(),
+    versionId: text("version_id").notNull().references(() => extraVersions.id),
+    nonce: text("nonce").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    createdAt: createdAt(),
+    expiresAt: text("expires_at").notNull(),
+    revokedAt: text("revoked_at"),
+    /** When the page had really been looked at. Fetching it isn't enough. */
+    firstSeenAt: text("first_seen_at"),
+    /** Set once there is an answer. Until then the link opens the client's own copy. */
+    viewUntil: text("view_until"),
+  },
+  (t) => [uniqueIndex("links_token").on(t.tokenHash), index("links_version").on(t.versionId)],
+);
+
+export const questions = sqliteTable(
+  "questions",
+  {
+    id: text("id").primaryKey(),
+    linkId: text("link_id").notNull().references(() => approvalLinks.id),
+    versionId: text("version_id").notNull().references(() => extraVersions.id),
+    body: text("body").notNull(),
+    askedAt: text("asked_at").notNull(),
+    answer: text("answer"),
+    answeredAt: text("answered_at"),
+  },
+  (t) => [index("questions_version").on(t.versionId)],
+);

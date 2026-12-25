@@ -1,0 +1,94 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { PriceTable } from "@/components/client-view";
+import { GatePlate } from "@/components/gate-plate";
+import { LocalTime } from "@/components/local-time";
+import { Notice } from "@/components/notice";
+import { PageHead } from "@/components/page-head";
+import { Photos } from "@/components/photos";
+import { Refresh } from "@/components/refresh";
+import { SignedBlock } from "@/components/signed-block";
+import { daysText, type VisibleLine } from "@/lib/draft";
+import { gateFor } from "@/lib/gate";
+import { shareText } from "@/lib/link-note";
+import { REASONS } from "@/lib/types";
+import { requireSession } from "@/server/auth";
+import { isLocalAddress } from "@/server/env";
+import { extraPage } from "@/server/extra-page";
+import { orNotFound } from "@/server/page";
+import { LinkPanel, MarkOpened, QuestionList } from "./actions";
+
+export const metadata: Metadata = { title: "Extra" };
+
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> };
+
+export default async function ExtraPage({ params, searchParams }: Props) {
+  const { id } = await params;
+  const { businessId, business } = await requireSession(`/app/extras/${id}`);
+  const { job, view, latest, content, decision, link, questions, lateAnswer, overlap, history } = orNotFound(() => extraPage(businessId, id));
+  if (latest.status === "draft") redirect(`/app?v=price&x=${id}`);
+
+  const client = job.clientName || "your client";
+  const gate = gateFor({ latest, approvedNumber: view.approved?.number ?? null, ownRisk: view.ownRisk, clientName: job.clientName });
+  const about = `${job.name}, extra ${view.number}${latest.number > 1 ? `, version ${latest.number}` : ""}`;
+  return (
+    <main className="mx-auto max-w-2xl px-5 pt-3 pb-16">
+      <PageHead back="/app" backLabel="Extras" title={view.latest.title}>
+        <p className="mt-1">{about}</p>
+      </PageHead>
+      {view.unseenAnswer && <MarkOpened id={id} />}
+      <Refresh everyMs={30_000} />
+      <div className="grid gap-6">
+        <GatePlate gate={gate} />
+        {overlap && (
+          <Notice info>
+            This was signed without signal while the extra was being changed on another phone. What the client signed was kept as its own version. Check
+            that nothing from the other phone is missing.
+          </Notice>
+        )}
+        {lateAnswer && <Notice info>A second answer arrived after this one. The first answer stands, and the history below keeps both.</Notice>}
+        <QuestionList questions={questions} client={client} />
+        {decision && (
+          <div className="panel p-4">
+            <SignedBlock decision={decision} clientName={job.clientName} />
+          </div>
+        )}
+        <LinkPanel
+          versionId={latest.id}
+          rev={view.rev}
+          link={link}
+          decided={!!decision}
+          client={client}
+          share={{ title: decision ? "Your copy" : "Extra work to approve", text: decision ? `${business.name}: your copy of extra work on ${job.name}.` : shareText(business.name, job.name) }}
+          isNew={(await searchParams).new === "1"}
+          isLocal={isLocalAddress()}
+        />
+        <section>
+          <h2 className="text-xl">What {client} {decision ? "saw" : "sees"}</h2>
+          <Photos urls={content.photoIds.map((photoId) => `/api/photos/${photoId}`)} />
+          <p className="mt-3">
+            {REASONS[latest.reason]}. {latest.addedDays ? `${daysText(latest.addedDays)} ${latest.addedDays > 0 ? "added" : "saved"}.` : "No added days."}
+          </p>
+          {!latest.cancels && (
+            <div className="mt-2">
+              <PriceTable shown={{ ...latest, lines: JSON.parse(latest.linesJson) as VisibleLine[] }} />
+            </div>
+          )}
+        </section>
+        <section>
+          <h2 className="mb-2 text-xl">History</h2>
+          <ol className="grid gap-2">
+            {history.map((line) => (
+              <li key={line.seq} className="grid gap-x-4 border-t border-kerb pt-2 sm:grid-cols-[12rem_1fr]">
+                <span className="text-sm">
+                  <LocalTime at={line.at} />
+                </span>
+                <span className="[overflow-wrap:anywhere]">{line.text}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+    </main>
+  );
+}

@@ -30,6 +30,8 @@ export async function callApi<T>(
       body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
       signal: stop.signal,
       cache: "no-store",
+      // A client's page sends no referrer, and some browsers then hide where the call came from too.
+      referrerPolicy: "same-origin",
     });
     data = await response.json().catch(() => null);
   } catch {

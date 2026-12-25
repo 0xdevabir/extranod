@@ -9,10 +9,10 @@ import type { Shown } from "../record";
 import type { DecideInput } from "../schemas";
 import { openLocalDb, type LocalDb, type LocalDraft, type SignedItem } from "./db";
 import { preparePhoto } from "./image";
-import { findWork, isEmpty, kick, setUpSync, type Problem, type Waiting } from "./sync";
+import { findWork, isEmpty, kick, sendNow, setUpSync, type Problem, type Waiting } from "./sync";
 
 /** Bump when the shape of the bootstrap answer changes, so an old copy on a phone is not misread. */
-const BOOT_KEY = "boot-4";
+const BOOT_KEY = "boot-5";
 
 export type AppState = {
   /** "blocked" means this browser refuses to store anything. */
@@ -101,11 +101,12 @@ async function tidy(boot: Bootstrap): Promise<void> {
   const local = getLocalDb();
   for (const draft of await local.getAll("drafts")) {
     if (draft.rev !== draft.syncedRev || draft.untouched) continue;
-    // The answer may be older than what another tab has just saved.
-    if (Date.now() - Date.parse(draft.updatedAt) < 60_000) continue;
+    const extra = boot.extras.find((e) => e.id === draft.id);
+    const locked = extra?.rev === draft.rev && extra.latest.id === draft.versionId && extra.latest.status !== "draft";
+    // The answer may be older than what another tab has just saved, unless it shows this very draft as sent.
+    if (!locked && Date.now() - Date.parse(draft.updatedAt) < 60_000) continue;
     const loose = await local.getAllFromIndex("photos", "extra", draft.id);
     if (loose.some((photo) => photo.state !== "uploaded")) continue;
-    const extra = boot.extras.find((e) => e.id === draft.id);
     if (extra && extra.rev === draft.rev && extra.latest.id === draft.versionId && extra.latest.status === "draft") continue;
     const tx = local.transaction(["drafts", "photos"], "readwrite");
     const now = await tx.objectStore("drafts").get(draft.id);
@@ -156,6 +157,7 @@ async function openFor(id: string): Promise<void> {
 
 /** Opens the app. Safe to call more than once. */
 export function start(): Promise<void> {
+  if (started) void started.then(refresh);
   started ??= (async () => {
     const known = rememberedUser();
     if (known) {
@@ -368,6 +370,21 @@ export async function answerOnPhone(
   await changed();
   kick(0, true);
   return null;
+}
+
+/** Saves everything about a draft on the server and gives back its private link. Throws an ApiError in plain words. */
+export async function sendLink(id: string): Promise<string> {
+  await finishPhotos();
+  await sendNow(id);
+  const draft = await getLocalDb().get("drafts", id);
+  const stop = (message: string) => new ApiError(409, "not_sent", message);
+  if (!draft) throw stop("This extra was changed in another window. Open it again.");
+  if (draft.problem) throw stop(draft.problem);
+  const photos = await getLocalDb().getAllFromIndex("photos", "extra", id);
+  if (photos.some((photo) => photo.state === "refused")) throw stop("A photo couldn't be saved. Remove it and take it again.");
+  if (draft.rev !== draft.syncedRev || photos.some((photo) => photo.state !== "uploaded")) throw stop("This extra has just changed. Try again.");
+  const { url } = await callApi<{ url: string }>(`/api/versions/${draft.versionId}/link`, { body: { rev: draft.syncedRev } });
+  return url;
 }
 
 /** Keeps the untouched file first, then makes it smaller, so a flat battery loses nothing. */

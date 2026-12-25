@@ -1,17 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { BackIcon, ChevronIcon, PenIcon, PlusIcon } from "@/components/icons";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { BackIcon, ChevronIcon, LinkIcon, PenIcon, PlusIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
+import { shareLink } from "@/components/share-link";
 import { Choices, Field } from "@/components/ui/field";
 import { Stepper } from "@/components/ui/stepper";
-import { callApi } from "@/lib/api-client";
+import { ApiError, callApi } from "@/lib/api-client";
 import { daysText, MAX_DAYS, MAX_LINES, notReady, priceOf, taxLabel, titleOf, type DraftContent, type DraftLine } from "@/lib/draft";
 import { newId } from "@/lib/id";
+import { shareText } from "@/lib/link-note";
 import { formatMoney } from "@/lib/money";
 import type { LocalDraft } from "@/lib/offline/db";
-import { discardDraft, moneyForJob, updateDraft, useApp } from "@/lib/offline/store";
+import { discardDraft, moneyForJob, refresh, sendLink, updateDraft, useApp } from "@/lib/offline/store";
 import { REASONS, type Reason } from "@/lib/types";
 import { go } from "@/lib/use-view";
 import type { JobView } from "@/server/jobs";
@@ -44,8 +47,19 @@ function pick(lines: DraftLine[], item: SavedItem, items: SavedItem[]): DraftLin
 }
 
 export function PriceView({ draft, job }: { draft: LocalDraft; job: JobView | null }) {
-  const { boot } = useApp();
+  const { boot, reachable } = useApp();
+  const router = useRouter();
   const { content } = draft;
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const sent = useRef(false);
+  // Once it is sent the draft is finished here, but only drop it after this screen has gone.
+  useEffect(
+    () => () => {
+      if (sent.current) void refresh();
+    },
+    [],
+  );
   const [asked, setAsked] = useState(false);
   const stopped = asked ? notReady(content, draft.jobId) : null;
   const [details, setDetails] = useState(content.description);
@@ -65,6 +79,21 @@ export function PriceView({ draft, job }: { draft: LocalDraft; job: JobView | nu
   useEffect(() => {
     if (needsMoney) void updateDraft(draft.id, (c) => (c.money ? c : { ...c, money: moneyForJob(draft.jobId) }));
   }, [needsMoney, draft.id, draft.jobId]);
+
+  async function send() {
+    if (notReady(content, draft.jobId)) return setAsked(true);
+    setSending(true);
+    setSendError(null);
+    try {
+      const url = await sendLink(draft.id);
+      sent.current = true;
+      await shareLink({ title: "Extra work to approve", text: shareText(boot!.business.name, job!.name), url });
+      router.push(`/app/extras/${draft.id}?new=1`);
+    } catch (error) {
+      setSendError(error instanceof ApiError ? error.message : "That didn't work. Nothing was sent. Try again.");
+      setSending(false);
+    }
+  }
 
   return (
     <div className="pb-48">
@@ -213,21 +242,27 @@ export function PriceView({ draft, job }: { draft: LocalDraft; job: JobView | nu
             </span>
             <span className="figures text-3xl">{money && price ? formatMoney(price.totalMinor, money.currency) : "None yet"}</span>
           </p>
-          {stopped && (
+          {(stopped || (reachable && sendError)) && (
             <p className="mb-2 font-bold" role="alert">
-              {stopped}
+              {stopped ?? sendError}
             </p>
           )}
-          <button
-            className="btn btn-main w-full"
-            onClick={() => {
-              const problem = notReady(content, draft.jobId);
-              if (problem) setAsked(true);
-              else go("sign", draft.id);
-            }}
-          >
-            <PenIcon /> Get signature
-          </button>
+          {!reachable && <p className="mb-2 text-sm">Send link needs signal. You can still get a signature on this phone.</p>}
+          <div className="grid grid-cols-[3fr_2fr] gap-2">
+            <button
+              className="btn btn-main px-2"
+              disabled={sending}
+              onClick={() => {
+                if (notReady(content, draft.jobId)) setAsked(true);
+                else go("sign", draft.id);
+              }}
+            >
+              <PenIcon /> Get signature
+            </button>
+            <button className="btn px-2" disabled={sending} onClick={() => void send()}>
+              <LinkIcon /> {sending ? "Saving" : "Send link"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

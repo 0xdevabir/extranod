@@ -157,6 +157,29 @@ async function run(): Promise<void> {
   else failures = 0;
 }
 
+/** Sends one extra now and waits for it, for when the next step needs it on the server. */
+export async function sendNow(extraId: string): Promise<void> {
+  const d = deps;
+  if (!d) throw new ApiError(0, "offline", "ExtraNod is still opening. Try again.");
+  for (let tries = 0; tries < 40; tries++) {
+    if (!running) {
+      running = true;
+      try {
+        if (await withSendLock(d.db, `extranod-send-${d.userId}`, async (stillMine) => void (await sendExtra(d, extraId, stillMine)))) return;
+      } catch (error) {
+        if (error instanceof ApiError && error.offline) d.report({ reachable: false });
+        if (error instanceof ApiError && error.status === 401) d.report({ signedOut: true });
+        throw error;
+      } finally {
+        running = false;
+        if (again) kick(1_000);
+      }
+    }
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  throw new ApiError(0, "busy", "ExtraNod is still sending something else. Try again in a moment.");
+}
+
 /** Runs one call. A refusal that trying again can't fix is written down and stops this extra. */
 async function attempt<T>(call: () => Promise<T>, refused: (message: string) => Promise<unknown>): Promise<T | null> {
   try {

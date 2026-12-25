@@ -29,6 +29,8 @@ const csp = [
 const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
+  // A private link is as good as a key, so keep it out of the log.
+  logging: { incomingRequests: { ignore: [/\/a\//] } },
   serverExternalPackages: ["better-sqlite3", "sharp"],
   // Lets a phone on the same network load the development build.
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*"],

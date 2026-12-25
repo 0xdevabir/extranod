@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { z } from "zod";
 import { canonicalJson } from "@/lib/canonical";
 import { titleOf, type DraftContent } from "@/lib/draft";
@@ -14,7 +14,7 @@ import { AppError } from "./errors";
 import { addEvent, eventsOf } from "./events";
 import { contentOf, getExtra, insertVersion, retire, versionFields, versionsOf, type Extra, type Version } from "./extras";
 import { getJob, nowIso, type Job } from "./jobs";
-import { businesses, decisions, extras, extraVersions, photos, versionPhotos } from "./schema";
+import { approvalLinks, businesses, decisions, extras, extraVersions, photos, versionPhotos } from "./schema";
 
 export type DecisionRow = typeof decisions.$inferSelect;
 type Around = Pick<RecordContent, "businessName" | "businessPhone" | "jobName" | "clientName">;
@@ -22,10 +22,22 @@ type Around = Pick<RecordContent, "businessName" | "businessPhone" | "jobName" |
 export const decisionOf = (tx: Db, versionId: string) => tx.select().from(decisions).where(eq(decisions.versionId, versionId)).get();
 export const recordOf = (version: Version) => JSON.parse(version.contentJson!) as RecordContent;
 
+/** An answer as pages show it. */
+export function decisionView(row: DecisionRow) {
+  const { decision, declineReason, signerName, method, statement, shownJobTotalMinor, deviceAt, receivedAt, recordHash } = row;
+  const signature = row.signatureJson ? (JSON.parse(row.signatureJson) as Signature) : null;
+  return { decision, declineReason, signerName, method, statement, shownJobTotalMinor, deviceAt, receivedAt, recordHash, signature };
+}
+export type DecisionView = ReturnType<typeof decisionView>;
+
 export function aroundOf(tx: Db, job: Job): Around {
   const business = tx.select().from(businesses).where(eq(businesses.id, job.businessId)).get()!;
   return { businessName: business.name, businessPhone: business.phone, jobName: job.name, clientName: job.clientName };
 }
+
+/** How long a client can open their own copy after answering. */
+export const COPY_DAYS = 90;
+export const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
 /** The job's price right now, from what clients have signed. */
 export function approvedJobTotal(tx: Db, job: Job): number {
@@ -109,6 +121,9 @@ export type Answer = {
   deviceAt: string;
 };
 
+/** Puts an extra under "Needs you" until the owner opens it. */
+const needsLook = (tx: Db, extraId: string) => tx.update(extras).set({ unseenAnswer: true }).where(eq(extras.id, extraId)).run();
+
 /** Stores the one answer a version can have, moves the job total and writes the history, all together. */
 export function storeDecision(tx: Db, extra: Extra, version: Version, answer: Answer): DecisionRow {
   const { signature, ...rest } = answer;
@@ -128,6 +143,12 @@ export function storeDecision(tx: Db, extra: Extra, version: Version, answer: An
   if (answer.decision === "approved") {
     tx.update(extras).set({ currentApprovedVersionId: version.id }).where(eq(extras.id, extra.id)).run();
   }
+  // A link that was open now shows the client their own copy.
+  tx.update(approvalLinks)
+    .set({ viewUntil: daysFromNow(COPY_DAYS) })
+    .where(and(eq(approvalLinks.versionId, version.id), isNull(approvalLinks.revokedAt), gt(approvalLinks.expiresAt, nowIso())))
+    .run();
+  if (answer.method === "link") needsLook(tx, extra.id);
   addEvent(tx, extra.id, answer.decision, { version: version.number, by: answer.signerName, method: answer.method, recordHash });
   return stored;
 }
@@ -164,7 +185,10 @@ export function decideOnPhone(businessId: string, input: z.output<typeof decideI
       return JSON.parse(result) as DecideResult;
     }
     const finish = (type: "late_answer" | "offline_overlap" | null, result: DecideResult, payload: Record<string, string | number> = {}) => {
-      if (type) addEvent(tx, extra.id, type, { ...payload, opId: input.opId, result: JSON.stringify(result) });
+      if (type) {
+        addEvent(tx, extra.id, type, { ...payload, opId: input.opId, result: JSON.stringify(result) });
+        needsLook(tx, extra.id);
+      }
       return result;
     };
 

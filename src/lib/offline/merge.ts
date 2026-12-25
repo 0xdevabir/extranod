@@ -21,6 +21,10 @@ export type Row = {
   unsavedAnswer: boolean;
   /** A draft the server has never seen. */
   onlyHere: boolean;
+  link: ExtraView["link"];
+  openQuestions: number;
+  /** The client answered and the contractor hasn't looked yet. */
+  unseenAnswer: boolean;
   createdAt: string;
 };
 
@@ -49,6 +53,9 @@ export function mergeExtras({ boot, drafts, signed, removed }: Pick<AppState, "b
       billedMinor: before?.billedMinor ?? 0,
       unsavedAnswer: !done,
       onlyHere: false,
+      link: null,
+      openQuestions: 0,
+      unseenAnswer: before?.unseenAnswer ?? false,
       createdAt: before?.createdAt ?? createdAt,
     });
   }
@@ -78,6 +85,9 @@ export function mergeExtras({ boot, drafts, signed, removed }: Pick<AppState, "b
       billedMinor: before?.billedMinor ?? 0,
       unsavedAnswer: before?.unsavedAnswer ?? false,
       onlyHere: draft.syncedRev === 0,
+      link: null,
+      openQuestions: 0,
+      unseenAnswer: before?.unseenAnswer ?? false,
       createdAt: before?.createdAt ?? draft.createdAt,
     });
   }

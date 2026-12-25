@@ -1,5 +1,6 @@
 import "server-only";
 import { eq, lt } from "drizzle-orm";
+import { sha256 } from "./auth";
 import { write } from "./db";
 import { trustProxy } from "./env";
 import { AppError } from "./errors";
@@ -41,4 +42,10 @@ export function hitByIp(name: keyof typeof LIMITS, headers: Headers): void {
   const ip = trustProxy() ? headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() : undefined;
   if (ip) hit(name, ip);
   else hit(name, "shared", 10);
+}
+
+/** Answers and questions: limited by sender, and by link. Only a hash of the link is kept. */
+export function limitLink(headers: Headers, token: string): void {
+  hitByIp("linkAction", headers);
+  hit("linkAction", sha256(token));
 }

@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { CameraIcon } from "@/components/icons";
 import { GatePlate } from "@/components/gate-plate";
 import { gateFor } from "@/lib/gate";
+import { linkNote } from "@/lib/link-note";
 import { formatMoney } from "@/lib/money";
 import type { Row } from "@/lib/offline/merge";
 import { usePhotoUrl } from "@/lib/offline/use-photo";
@@ -36,22 +38,27 @@ export function ExtraRow({ row, clientName }: { row: Row; clientName: string | n
       </span>
     </>
   );
-  const plate = (
-    <GatePlate
-      small
-      gate={row.unsavedAnswer ? { ...gate, detail: "Signed on this phone, not saved yet. Keep this phone and don't clear the browser." } : gate}
-    />
-  );
+  const detail = row.unsavedAnswer
+    ? "Signed on this phone, not saved yet. Keep this phone and don't clear the browser."
+    : latest.status === "sent"
+      ? `${gate.detail} ${linkNote(row.link, row.openQuestions)}`
+      : gate.detail;
   return (
     <li className="panel overflow-hidden">
       {latest.status === "draft" ? (
         <button className="block w-full text-left hover:underline" onClick={() => go("price", row.id)}>
           {body}
         </button>
-      ) : (
+      ) : row.unsavedAnswer ? (
         <div>{body}</div>
+      ) : (
+        <Link className="block text-ink no-underline hover:underline" href={`/app/extras/${row.id}`}>
+          {body}
+        </Link>
       )}
-      <div className="p-2 pt-0">{plate}</div>
+      <div className="p-2 pt-0">
+        <GatePlate small gate={{ ...gate, detail }} />
+      </div>
     </li>
   );
 }

@@ -8,7 +8,7 @@ import { AppError, notFound } from "./errors";
 import { addEvent } from "./events";
 import { getJob, type Job } from "./jobs";
 import { deletePhotoFiles } from "./photos";
-import { businesses, decisions, extras, extraVersions, jobs, photos } from "./schema";
+import { approvalLinks, businesses, decisions, extras, extraVersions, jobs, photos, questions } from "./schema";
 
 export type Extra = typeof extras.$inferSelect;
 export type Version = typeof extraVersions.$inferSelect;
@@ -82,8 +82,17 @@ export function insertVersion(tx: Db, extra: Extra, id: string, number: number, 
   addEvent(tx, extra.id, "new_version", { version: number });
 }
 
-/** A newer version takes over. A signed approval stays in force until the newer one is signed too. */
+/**
+ * A newer version takes over. A signed approval stays in force until the newer one is signed too.
+ * Links to a version nobody answered stop working. A client's copy of one they did answer stays open.
+ */
 export function retire(tx: Db, version: Version): void {
+  if (version.status === "sent") {
+    tx.update(approvalLinks)
+      .set({ revokedAt: new Date().toISOString() })
+      .where(and(eq(approvalLinks.versionId, version.id), isNull(approvalLinks.revokedAt)))
+      .run();
+  }
   if (version.status !== "approved") tx.update(extraVersions).set({ status: "superseded" }).where(eq(extraVersions.id, version.id)).run();
 }
 
@@ -168,7 +177,18 @@ export function discardDraft(businessId: string, extraId: string) {
   return { discarded: true };
 }
 
-export function extraView(extra: Extra, versions: Version[]) {
+export function markOpened(businessId: string, id: string) {
+  return write((tx) => {
+    getExtra(businessId, id, tx);
+    tx.update(extras).set({ unseenAnswer: false }).where(eq(extras.id, id)).run();
+    return { opened: true };
+  });
+}
+
+type Asked = { link: LinkRow | undefined; openQuestions: number };
+type LinkRow = typeof approvalLinks.$inferSelect;
+
+export function extraView(extra: Extra, versions: Version[], { link, openQuestions }: Asked) {
   const latest = versions.at(-1)!;
   const approved = versions.find((v) => v.id === extra.currentApprovedVersionId);
   const content = contentOf(latest);
@@ -189,6 +209,12 @@ export function extraView(extra: Extra, versions: Version[]) {
       totalMinor: latest.totalMinor,
       content,
     },
+    /** How the newest version's link is doing. */
+    link: link
+      ? { sentAt: link.createdAt, seenAt: link.firstSeenAt, expiresAt: link.viewUntil ?? link.expiresAt, off: link.revokedAt !== null }
+      : null,
+    openQuestions,
+    unseenAnswer: extra.unseenAnswer,
     approved: approved ? { number: approved.number, totalMinor: approved.totalMinor, addedDays: approved.addedDays } : null,
   };
 }
@@ -210,5 +236,31 @@ export function listExtras(businessId: string, jobId?: string): ExtraView[] {
     entry.versions.push(version);
     byExtra.set(extra.id, entry);
   }
-  return [...byExtra.values()].map(({ extra, versions }) => extraView(extra, versions));
+
+  const mine = <T extends { versionId: string }>(all: T[]) => new Map(all.map((row) => [row.versionId, row]));
+  const links = mine(
+    getDb()
+      .select({ link: approvalLinks })
+      .from(approvalLinks)
+      .innerJoin(extraVersions, eq(extraVersions.id, approvalLinks.versionId))
+      .innerJoin(extras, eq(extras.id, extraVersions.extraId))
+      .where(eq(extras.businessId, businessId))
+      .orderBy(asc(approvalLinks.createdAt), sql`${approvalLinks}.rowid`)
+      .all()
+      .map(({ link }) => link),
+  );
+  const asked = mine(
+    getDb()
+      .select({ versionId: questions.versionId, n: sql<number>`count(*)` })
+      .from(questions)
+      .innerJoin(extraVersions, eq(extraVersions.id, questions.versionId))
+      .innerJoin(extras, eq(extras.id, extraVersions.extraId))
+      .where(and(eq(extras.businessId, businessId), isNull(questions.answer), eq(extraVersions.status, "sent")))
+      .groupBy(questions.versionId)
+      .all(),
+  );
+  return [...byExtra.values()].map(({ extra, versions }) => {
+    const { id } = versions.at(-1)!;
+    return extraView(extra, versions, { link: links.get(id), openQuestions: asked.get(id)?.n ?? 0 });
+  });
 }
