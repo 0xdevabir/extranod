@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PageHead } from "@/components/page-head";
-import { requireSession } from "@/server/auth";
+import { requireSession } from "@/server/page";
 import { listSavedItems } from "@/server/saved-items";
 import { PriceList } from "./price-list";
 

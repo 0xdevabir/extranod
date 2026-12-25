@@ -4,8 +4,7 @@ import { cache } from "react";
 import { Docket } from "@/components/docket";
 import { PageHead } from "@/components/page-head";
 import { PrintButton } from "@/components/print-button";
-import { requireSession } from "@/server/auth";
-import { orNotFound } from "@/server/page";
+import { orNotFound, requireSession } from "@/server/page";
 import { recordPage } from "@/server/record-page";
 import { CheckRecord } from "./check-record";
 

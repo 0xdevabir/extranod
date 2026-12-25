@@ -8,10 +8,9 @@ import { PageHead } from "@/components/page-head";
 import { gateFor } from "@/lib/gate";
 import { billingNote } from "@/lib/ledger";
 import { formatMoney } from "@/lib/money";
-import { requireSession } from "@/server/auth";
 import type { ExtraView } from "@/server/extras";
 import { jobPage } from "@/server/job-page";
-import { orNotFound } from "@/server/page";
+import { orNotFound, requireSession } from "@/server/page";
 
 export const metadata: Metadata = { title: "Job" };
 

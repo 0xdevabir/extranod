@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { BusinessForm } from "@/components/business-form";
 import { Logo } from "@/components/logo";
 import { businessView } from "@/server/accounts";
-import { requireSession } from "@/server/auth";
+import { requireSession } from "@/server/page";
 
 export const metadata: Metadata = { title: "Set up prices" };
 

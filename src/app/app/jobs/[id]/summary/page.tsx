@@ -7,8 +7,7 @@ import { PrintButton } from "@/components/print-button";
 import { daysText } from "@/lib/draft";
 import { dateText } from "@/lib/ledger";
 import { formatMoney } from "@/lib/money";
-import { requireSession } from "@/server/auth";
-import { orNotFound } from "@/server/page";
+import { orNotFound, requireSession } from "@/server/page";
 import { jobSummary, type JobSummary } from "@/server/summary";
 
 type Props = { params: Promise<{ id: string }> };

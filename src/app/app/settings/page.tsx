@@ -4,7 +4,7 @@ import { BusinessForm } from "@/components/business-form";
 import { PageHead } from "@/components/page-head";
 import { SignOut } from "@/components/sign-out";
 import { businessView } from "@/server/accounts";
-import { requireSession } from "@/server/auth";
+import { requireSession } from "@/server/page";
 
 export const metadata: Metadata = { title: "Settings" };
 

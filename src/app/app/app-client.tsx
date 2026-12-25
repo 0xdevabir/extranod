@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ServiceWorker } from "@/components/service-worker";
+import { DemoStrip } from "@/components/demo-strip";
 import { JobForm } from "@/components/job-form";
 import { Logo } from "@/components/logo";
 import { Notice } from "@/components/notice";
@@ -86,6 +87,7 @@ export function AppClient() {
 
   return (
     <>
+      {boot?.business.isDemo && <DemoStrip className="-mx-5 -mt-5 mb-4" />}
       {problem && (
         <div className="mb-4">
           <Notice alert>

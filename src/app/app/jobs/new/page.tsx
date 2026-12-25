@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { JobForm } from "@/components/job-form";
 import { PageHead } from "@/components/page-head";
-import { requireSession } from "@/server/auth";
+import { requireSession } from "@/server/page";
 
 export const metadata: Metadata = { title: "New job" };
 

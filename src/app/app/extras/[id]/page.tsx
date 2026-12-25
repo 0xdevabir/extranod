@@ -14,10 +14,9 @@ import { gateFor } from "@/lib/gate";
 import { shareText } from "@/lib/link-note";
 import { formatMoney } from "@/lib/money";
 import { REASONS } from "@/lib/types";
-import { requireSession } from "@/server/auth";
 import { isLocalAddress } from "@/server/env";
 import { extraPage } from "@/server/extra-page";
-import { orNotFound } from "@/server/page";
+import { orNotFound, requireSession } from "@/server/page";
 import { Billing, LinkPanel, MarkOpened, QuestionList, RiskForm } from "./actions";
 
 export const metadata: Metadata = { title: "Extra" };

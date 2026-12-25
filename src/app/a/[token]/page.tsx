@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { currentSession } from "@/server/auth";
+import { currentSession } from "@/server/page";
+import { DemoStrip } from "@/components/demo-strip";
 import { AppError } from "@/server/errors";
 import { clientPage, openLink } from "@/server/links";
 import { hitByIp } from "@/server/rate-limit";
@@ -44,8 +45,11 @@ export default async function LinkPage({ params }: Props) {
   const { record, ...rest } = clientPage(opened, session?.businessId ?? null);
   const { photos } = record;
   return (
-    <main className="mx-auto max-w-md px-5 pt-6 pb-16 sm:max-w-xl print:max-w-none print:p-0">
-      <ClientPage token={token} shown={record} photos={photos.map(({ position }) => `/a/${token}/photos/${position}`)} {...rest} />
-    </main>
+    <>
+      {rest.isDemo && <DemoStrip />}
+      <main className="mx-auto max-w-md px-5 pt-6 pb-16 sm:max-w-xl print:max-w-none print:p-0">
+        <ClientPage token={token} shown={record} photos={photos.map(({ position }) => `/a/${token}/photos/${position}`)} {...rest} />
+      </main>
+    </>
   );
 }

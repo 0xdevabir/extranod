@@ -2,10 +2,9 @@ import type { Metadata } from "next";
 import { ArchiveJob } from "@/components/archive-job";
 import { JobForm } from "@/components/job-form";
 import { PageHead } from "@/components/page-head";
-import { requireSession } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { getJob, hasSignedExtra, jobView } from "@/server/jobs";
-import { orNotFound } from "@/server/page";
+import { orNotFound, requireSession } from "@/server/page";
 
 export const metadata: Metadata = { title: "Edit job" };
 

@@ -1,13 +1,11 @@
 import "server-only";
 import crypto from "node:crypto";
 import { eq, lt } from "drizzle-orm";
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 import { getDb, write } from "./db";
 import { secureCookies } from "./env";
 import { businesses, sessions, users } from "./schema";
 
-const COOKIE = "extranod_session";
+export const COOKIE = "extranod_session";
 const DAY = 24 * 60 * 60 * 1000;
 const SESSION_DAYS = 90;
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
@@ -60,7 +58,7 @@ export function endAllSessions(userId: string): void {
   write((tx) => tx.delete(sessions).where(eq(sessions.userId, userId)).run());
 }
 
-function sessionFor(token: string | undefined): Session | null {
+export function sessionFor(token: string | undefined): Session | null {
   if (!token || token.length > 100) return null;
   const tokenHash = sha256(token);
   const row = getDb()
@@ -96,15 +94,4 @@ export function renewSession(request: Request, session: Session): string | null 
   if (!token || expiresAt - session.expiresAt < DAY) return null;
   write((tx) => tx.update(sessions).set({ expiresAt }).where(eq(sessions.tokenHash, session.tokenHash)).run());
   return cookieHeader(token, SESSION_DAYS * 24 * 60 * 60);
-}
-
-export async function currentSession(): Promise<Session | null> {
-  return sessionFor((await cookies()).get(COOKIE)?.value);
-}
-
-/** For pages: sends people without a session to sign in, then back. */
-export async function requireSession(returnTo: string): Promise<Session> {
-  const session = await currentSession();
-  if (!session) redirect(`/login?next=${encodeURIComponent(returnTo)}`);
-  return session;
 }

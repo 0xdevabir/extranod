@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHead } from "@/components/page-head";
 import { formatMoney } from "@/lib/money";
-import { requireSession } from "@/server/auth";
+import { requireSession } from "@/server/page";
 import { listExtras } from "@/server/extras";
 import { totalsFor } from "@/server/job-page";
 import { listJobs, type Job } from "@/server/jobs";
