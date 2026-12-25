@@ -62,7 +62,7 @@ export default function Home() {
           <div>
             <h1 className="text-[clamp(2.75rem,1.6rem+4.6vw,5rem)] leading-[0.95]">Get the nod before you pick up a tool</h1>
             <p className="mt-6 max-w-xl text-lg">
-              &ldquo;While you&apos;re here, could you move the drain?&rdquo; ExtraNod turns that into a photo, a price and a signature while
+              &quot;While you&apos;re here, could you move the drain?&quot; ExtraNod turns that into a photo, a price and a signature while
               you are both still looking at it.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -77,7 +77,7 @@ export default function Home() {
 
         <section className="bg-white py-16 lg:py-24">
           <div className="mx-auto max-w-6xl px-5">
-            <h2 className="max-w-2xl text-3xl lg:text-4xl">From &ldquo;could you just&rdquo; to signed, standing in the bathroom</h2>
+            <h2 className="max-w-2xl text-3xl lg:text-4xl">From &quot;could you just&quot; to signed, standing in the bathroom</h2>
             <p className="mt-4">These are real screens from the app, filled with demo data.</p>
             <ol className="mt-12 grid gap-x-10 gap-y-14 lg:grid-cols-3 lg:gap-y-0">
               {STEPS.map(({ title, text, shot, alt }, i) => (

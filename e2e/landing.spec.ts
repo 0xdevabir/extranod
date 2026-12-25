@@ -7,6 +7,7 @@ test("the landing page: signing the demo turns STOP to GO, and nothing is asked 
   });
   await page.goto("/");
   await expect(page.locator("[data-gate=stop]")).toBeVisible();
+  expect(await page.locator("body").innerText()).not.toMatch(/[“”‘’]/);
 
   const pad = page.locator(".pad");
   await pad.scrollIntoViewIfNeeded();
