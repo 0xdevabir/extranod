@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { TaxMode } from "@/lib/money";
+import type { Reason, VersionStatus } from "@/lib/types";
 
 const createdAt = () => text("created_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
 const flag = (name: string) => integer(name, { mode: "boolean" });
@@ -65,4 +66,85 @@ export const jobs = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [index("jobs_business").on(t.businessId, t.archivedAt)],
+);
+
+export const extras = sqliteTable(
+  "extras",
+  {
+    id: text("id").primaryKey(),
+    businessId: text("business_id").notNull().references(() => businesses.id),
+    jobId: text("job_id").notNull().references(() => jobs.id),
+    /** Extra 1, 2, 3 on its job. Given by the server, because two phones may both be offline. */
+    number: integer("number").notNull(),
+    currentApprovedVersionId: text("current_approved_version_id"),
+    billedMinor: integer("billed_minor").notNull().default(0),
+    billedAt: text("billed_at"),
+    riskStartedAt: text("risk_started_at"),
+    riskDecidedBy: text("risk_decided_by"),
+    /** Newest draft change received from the phone. */
+    rev: integer("rev").notNull().default(0),
+    /** The client answered by link and the owner hasn't looked yet. */
+    unseenAnswer: flag("unseen_answer").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("extras_job_number").on(t.jobId, t.number), index("extras_business").on(t.businessId)],
+);
+
+export const extraVersions = sqliteTable(
+  "extra_versions",
+  {
+    id: text("id").primaryKey(),
+    extraId: text("extra_id").notNull().references(() => extras.id),
+    number: integer("number").notNull(),
+    status: text("status").$type<VersionStatus>().notNull().default("draft"),
+    description: text("description").notNull().default(""),
+    reason: text("reason").$type<Reason>().notNull(),
+    addedDays: integer("added_days").notNull().default(0),
+    currency: text("currency").notNull(),
+    taxMode: text("tax_mode").$type<TaxMode>().notNull(),
+    taxName: text("tax_name").notNull(),
+    taxRateMilliPct: integer("tax_rate_milli_pct").notNull(),
+    /** What the client may see. */
+    linesJson: text("lines_json").notNull().default("[]"),
+    /** Unit cost and markup. Never sent to the client. */
+    internalJson: text("internal_json").notNull().default("[]"),
+    /** The photos the draft wants, which may still be uploading. `version_photos` holds them once locked. */
+    photoIdsJson: text("photo_ids_json").notNull().default("[]"),
+    netMinor: integer("net_minor").notNull().default(0),
+    taxMinor: integer("tax_minor").notNull().default(0),
+    totalMinor: integer("total_minor").notNull().default(0),
+    /** This version cancels an extra that was already signed. */
+    cancels: flag("cancels").notNull().default(false),
+    contentJson: text("content_json"),
+    contentHash: text("content_hash"),
+    lockedAt: text("locked_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("versions_extra_number").on(t.extraId, t.number)],
+);
+
+export const photos = sqliteTable(
+  "photos",
+  {
+    id: text("id").primaryKey(),
+    businessId: text("business_id").notNull().references(() => businesses.id),
+    extraId: text("extra_id").notNull().references(() => extras.id),
+    sourceSha256: text("source_sha256").notNull(),
+    storedSha256: text("stored_sha256").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    bytes: integer("bytes").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("photos_extra").on(t.extraId), index("photos_business").on(t.businessId)],
+);
+
+export const versionPhotos = sqliteTable(
+  "version_photos",
+  {
+    versionId: text("version_id").notNull().references(() => extraVersions.id),
+    photoId: text("photo_id").notNull().references(() => photos.id),
+    position: integer("position").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.versionId, t.position] }), index("version_photos_photo").on(t.photoId)],
 );
