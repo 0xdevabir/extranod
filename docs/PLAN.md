@@ -247,7 +247,7 @@ Each ends with typecheck, lint, unit tests green, then commit and push.
 
 - [x] **F1 Base app.** Scaffold, pinned versions, `allowBuilds`, design tokens, fonts, database opening with migrations, security headers, `/api/health`, test setup. *Done when* a fresh clone runs with `pnpm install && pnpm dev` and `pnpm build` passes.
 - [x] **F2 Money, ledger and gate rules.** Pure functions and formatting. *Done when* every table in section 5 is a passing test, plus typed-number parsing and all gate states.
-- [ ] **F3 Accounts and business settings.** Register, login, logout, 90-day renewing session, currency/tax/markup setup, rate limits, `reset-password`. *Done when* another business's ids return 404 and sessions are revoked on password reset.
+- [x] **F3 Accounts and business settings.** Register, login, logout, 90-day renewing session, currency/tax/markup setup, rate limits, `reset-password`. *Done when* another business's ids return 404 and sessions are revoked on password reset.
 - [ ] **F4 Jobs.** Create, edit, switch, archive; empty state leads straight to the first job.
 - [ ] **F5 Capture on the phone.** `/app` page, camera, resize, IndexedDB drafts, "Choose job later". *Done when* a reload at any point keeps photo and text.
 - [ ] **F6 Photo pipeline.** Section 7. *Done when* tests cover GPS removal, rotation, disguised SVG, GIF, HEIC, 8 MB + 1 byte, oversized pixels, a repeat upload, someone else's photo.
