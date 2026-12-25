@@ -158,6 +158,10 @@ export type SaveDraftInput = z.input<typeof saveDraftInput>;
 export type DecideInput = z.input<typeof decideInput>;
 
 export const riskInput = z.object({ decidedBy: cleanText(2, 100, "The name") });
+export const billedInput = z.discriminatedUnion("billed", [
+  z.object({ billed: z.literal(true), totalMinor: z.int().min(-1e15).max(1e15) }),
+  z.object({ billed: z.literal(false) }),
+]);
 export const linkInput = z.object({ rev: z.int().min(0).max(1e9) });
 export const questionInput = z.object({ id: uuid, body: cleanText(2, 1000, "Your question") });
 export const answerInput = z.object({ answer: cleanText(1, 1000, "Your answer") });

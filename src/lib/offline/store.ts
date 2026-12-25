@@ -301,6 +301,13 @@ export async function updateDraft(id: string, change: (content: DraftContent) =>
   kick(TYPING_MS);
 }
 
+/** The draft once everything tapped so far is stored. The screen can be a moment behind a quick thumb. */
+export async function settledDraft(id: string): Promise<LocalDraft | null> {
+  const draft = await getLocalDb().get("drafts", id);
+  await reload();
+  return draft ?? null;
+}
+
 /** Brings a draft made on another phone, or kept only on the server, to this one. */
 export async function openServerDraft(id: string): Promise<boolean> {
   const extra = state.boot?.extras.find((e) => e.id === id);
@@ -430,8 +437,12 @@ export async function sendLink(id: string): Promise<string> {
   const photos = await getLocalDb().getAllFromIndex("photos", "extra", id);
   if (photos.some((photo) => photo.state === "refused")) throw stop("A photo couldn't be saved. Remove it and take it again.");
   if (draft.rev !== draft.syncedRev || photos.some((photo) => photo.state !== "uploaded")) throw stop("This extra has just changed. Try again.");
-  const { url } = await callApi<{ url: string }>(`/api/versions/${draft.versionId}/link`, { body: { rev: draft.syncedRev } });
-  return url;
+  try {
+    return (await callApi<{ url: string }>(`/api/versions/${draft.versionId}/link`, { body: { rev: draft.syncedRev } })).url;
+  } catch (error) {
+    if (error instanceof ApiError && error.offline) set({ reachable: false });
+    throw error;
+  }
 }
 
 /** An extra has to be on the server before "started without approval" can be recorded against it. */

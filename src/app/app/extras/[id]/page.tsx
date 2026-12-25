@@ -17,7 +17,7 @@ import { requireSession } from "@/server/auth";
 import { isLocalAddress } from "@/server/env";
 import { extraPage } from "@/server/extra-page";
 import { orNotFound } from "@/server/page";
-import { LinkPanel, MarkOpened, QuestionList, RiskForm } from "./actions";
+import { Billing, LinkPanel, MarkOpened, QuestionList, RiskForm } from "./actions";
 
 export const metadata: Metadata = { title: "Extra" };
 
@@ -26,18 +26,23 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ new?: st
 export default async function ExtraPage({ params, searchParams }: Props) {
   const { id } = await params;
   const { businessId, business } = await requireSession(`/app/extras/${id}`);
-  const { job, view, latest, seen, photoIds, decision, link, questions, lateAnswer, overlap, history } = orNotFound(() => extraPage(businessId, id));
+  const { job, view, latest, seen, photoIds, decision, link, questions, billedAt, lateAnswer, overlap, history } = orNotFound(() => extraPage(businessId, id));
   if (!seen) redirect(`/app?v=price&x=${id}`);
 
   const drafting = latest.status === "draft";
   const cancelled = !drafting && latest.cancels && latest.status === "approved";
   const client = job.clientName || "your client";
   const gate = gateFor({ latest, approvedNumber: view.approved?.number ?? null, ownRisk: view.ownRisk, clientName: job.clientName });
-  const about = `${job.name}, extra ${view.number}${latest.number > 1 ? `, version ${latest.number}` : ""}`;
+  const about = `, extra ${view.number}${latest.number > 1 ? `, version ${latest.number}` : ""}`;
   return (
     <main className="mx-auto max-w-2xl px-5 pt-3 pb-16">
       <PageHead back="/app" backLabel="Extras" title={view.latest.title}>
-        <p className="mt-1">{about}</p>
+        <p className="mt-1">
+          <Link className="inline-block py-1" href={`/app/jobs/${job.id}`}>
+            {job.name}
+          </Link>
+          {about}
+        </p>
       </PageHead>
       {view.unseenAnswer && <MarkOpened id={id} />}
       <Refresh everyMs={30_000} />
@@ -83,6 +88,7 @@ export default async function ExtraPage({ params, searchParams }: Props) {
             </div>
           )}
         </section>
+        {view.approved && <Billing id={id} approvedMinor={view.approved.totalMinor} billedMinor={view.billedMinor} billedAt={billedAt} currency={job.currency} />}
         {!drafting && !cancelled && !job.archivedAt && (
           <section>
             <h2 className="mb-2 text-xl">Change it</h2>

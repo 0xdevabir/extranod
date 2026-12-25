@@ -1,3 +1,4 @@
+import { formatMoney } from "./money";
 import type { VersionStatus } from "./types";
 
 /** What the ledger needs to know about one extra. */
@@ -51,4 +52,20 @@ export function jobTotals(job: { originalMinor: number; plannedFinish: string | 
     daysAdded,
     newFinish: job.plannedFinish ? addDays(job.plannedFinish, daysAdded) : null,
   };
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2027-03-10" is "10 Mar 2027" for every reader, wherever they are. */
+export function dateText(date: string): string {
+  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
+/** Where an approved extra stands with the bills. Null when there is nothing to bill. */
+export function billingNote(approvedMinor: number, billedMinor: number, currency: string): string | null {
+  const left = approvedMinor - billedMinor;
+  const amount = formatMoney(Math.abs(left), currency);
+  if (!left) return billedMinor ? "Billed" : null;
+  if (left > 0) return billedMinor ? `${amount} more to bill` : "Not billed yet";
+  return billedMinor > 0 ? `${amount} to take off a bill` : "Not taken off a bill yet";
 }

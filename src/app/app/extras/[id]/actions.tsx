@@ -7,6 +7,8 @@ import { Notice } from "@/components/notice";
 import { ShareLink } from "@/components/share-link";
 import { StartAnyway } from "@/components/start-anyway";
 import { ApiError, callApi } from "@/lib/api-client";
+import { billingNote } from "@/lib/ledger";
+import { formatMoney } from "@/lib/money";
 import type { ExtraPage } from "@/server/extra-page";
 import type { QuestionView } from "@/server/links";
 
@@ -43,6 +45,43 @@ export function MarkOpened({ id }: { id: string }) {
 export function RiskForm({ id, client }: { id: string; client: string }) {
   const router = useRouter();
   return <StartAnyway id={id} client={client} after={() => router.refresh()} />;
+}
+
+/** Keeps count of what is on a bill. ExtraNod doesn't make or send bills. */
+export function Billing({ id, approvedMinor, billedMinor, billedAt, currency }: { id: string; approvedMinor: number; billedMinor: number; billedAt: string | null; currency: string }) {
+  const { act, busy, error } = useAction();
+  const note = billingNote(approvedMinor, billedMinor, currency);
+  if (!note && !billedAt) return null;
+  const left = approvedMinor - billedMinor;
+  const post = (body: object) => void act(`/api/extras/${id}/billed`, { body });
+  return (
+    <section className="panel p-4">
+      <h2 className="text-xl">Billing</h2>
+      {error && (
+        <div className="mt-3">
+          <Notice alert>{error}</Notice>
+        </div>
+      )}
+      <p className="mt-1">
+        {billedAt && (
+          <>
+            {formatMoney(billedMinor, currency)} marked as billed on <LocalTime at={billedAt} dateOnly />.{" "}
+          </>
+        )}
+        {left !== 0 && `${note}.`}
+      </p>
+      {left !== 0 && (
+        <button className="btn mt-4 w-full" disabled={busy} onClick={() => post({ billed: true, totalMinor: approvedMinor })}>
+          {left > 0 ? "Mark as billed" : "Mark as taken off"}
+        </button>
+      )}
+      {billedAt && (
+        <button className="btn btn-quiet mt-1 w-full" disabled={busy} onClick={() => post({ billed: false })}>
+          Undo the last mark
+        </button>
+      )}
+    </section>
+  );
 }
 
 export function LinkPanel({

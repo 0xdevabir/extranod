@@ -31,6 +31,24 @@ test("fast path: photo, saved price, signature in 6 touches or fewer", async ({ 
   await expect(page.locator(".pad")).toHaveCount(0);
 });
 
+test("a quick thumb: the price and the next button tapped in the same moment", async ({ page, context }) => {
+  await setUp(context, [{ name: "Move the drain", unitPriceMinor: 9_357 }]);
+  await page.goto("/app");
+  await photograph(page);
+  await page.getByRole("button", { name: /Move the drain/ }).waitFor();
+  await page.evaluate(() => {
+    const button = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent!.includes(text))!;
+    button("Move the drain").click();
+    button("Get signature").click();
+    button("Get signature").click();
+  });
+  await expect(page.getByRole("heading", { name: "Extra work for your approval" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Approve EUR.115\.09/ })).toBeVisible();
+  // One step forward, so one step back.
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Get signature" })).toBeVisible();
+});
+
 test("custom price: 9 touches or fewer", async ({ page, context }) => {
   await setUp(context);
   const touches = await countTouches(page);

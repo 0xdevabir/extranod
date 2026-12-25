@@ -8,7 +8,7 @@ import { ApiError } from "@/lib/api-client";
 import { notReady } from "@/lib/draft";
 import { shareText } from "@/lib/link-note";
 import type { LocalDraft } from "@/lib/offline/db";
-import { refresh, sendLink, updateDraft, useApp } from "@/lib/offline/store";
+import { refresh, sendLink, settledDraft, updateDraft, useApp } from "@/lib/offline/store";
 import { go } from "@/lib/use-view";
 import type { JobView } from "@/server/jobs";
 
@@ -30,12 +30,22 @@ export function SendBar({ draft, job, children }: { draft: LocalDraft; job: JobV
 
   // The same price can be asked again after a no. Otherwise a new version has to differ from the last.
   const declined = boot?.extras.find((extra) => extra.id === draft.id)?.latest.status === "declined";
-  const same = draft.untouched && !draft.cancels && !declined;
-  const trouble = notReady(draft.content, draft.jobId, draft.cancels) ?? (same ? "Nothing has changed yet. Change something, or keep the version you have." : null);
+  const troubleWith = ({ content, jobId, cancels, untouched }: LocalDraft) =>
+    notReady(content, jobId, cancels) ?? (untouched && !cancels && !declined ? "Nothing has changed yet. Change something, or keep the version you have." : null);
 
+  const starting = useRef(false);
   async function begin(next: () => void | Promise<void>) {
-    if (trouble) return setAsked(true);
-    if (draft.untouched) await updateDraft(draft.id, (content) => content);
+    if (starting.current) return;
+    starting.current = true;
+    try {
+      // What is stored, not what is on the screen: the price may have been tapped a moment ago.
+      const now = await settledDraft(draft.id);
+      if (!now) return;
+      if (troubleWith(now)) return setAsked(true);
+      if (now.untouched) await updateDraft(now.id, (content) => content);
+    } finally {
+      starting.current = false;
+    }
     await next();
   }
 
@@ -53,7 +63,7 @@ export function SendBar({ draft, job, children }: { draft: LocalDraft; job: JobV
     }
   }
 
-  const stopped = asked ? trouble : null;
+  const stopped = asked ? troubleWith(draft) : null;
   return (
     <div className="fixed inset-x-0 bottom-0 z-10 border-t border-kerb bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <div className="mx-auto max-w-[25.5rem]">

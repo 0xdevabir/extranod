@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { boot, CAMERA_TOUCHES, clientPhone, countTouches, expectSaved, photograph, setUp, sign } from "./helpers";
+import { boot, CAMERA_TOUCHES, clientPhone, countTouches, photograph, photosOnServer, setUp, sign } from "./helpers";
 
 type Shared = { title: string; text: string; url: string };
 
@@ -125,9 +125,14 @@ test("without signal the link waits, and the signature on this phone still works
   await page.goto("/app");
   await photograph(page);
   await page.getByRole("button", { name: /Move the drain/ }).tap();
-  await expectSaved(page);
+  // This screen doesn't say when it has saved, so ask the server.
+  await expect.poll(async () => (await boot(context)).extras[0]?.latest.totalMinor).toBe(11_509);
+  await expect.poll(() => photosOnServer(context).catch(() => null)).toEqual([1]);
   await context.setOffline(true);
+  // Signal must only return after the first try has failed, or that try goes through.
+  const failed = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/link"));
   await page.getByRole("button", { name: "Send link" }).tap();
+  await failed;
   await expect(page.getByText("Send link needs signal.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Get signature" })).toBeEnabled();
   await context.setOffline(false);

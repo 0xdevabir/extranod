@@ -256,7 +256,7 @@ Each ends with typecheck, lint, unit tests green, then commit and push.
 - [x] **F9 Sign on this phone + locked record.** Client view, drawn/typed signature, decline, fingerprints, triggers. *Done when* the fast path test passes at **6 touches or fewer** and custom at 9 or fewer, offline signing syncs once, and raw SQL cannot alter a signed row.
 - [x] **F10 Private link.** Create, share/copy, expire, turn off, client page, approve, decline with reason, question and answer, "seen", "Needs you" count. *Done when* tests cover expired, revoked, guessed, reused and simultaneous use, a preview fetch leaves no trace, and the link path is **5 touches or fewer**.
 - [x] **F11 New versions and work gate.** Revise, revoke old links, old-versus-new for the client, plates everywhere, own-risk record.
-- [ ] **F12 Job ledger.** Totals, days, waiting, at risk, billed/unbilled, history per extra. *Done when* the ten-step example passes through the API, not only the pure functions.
+- [x] **F12 Job ledger.** Totals, days, waiting, at risk, billed/unbilled, history per extra. *Done when* the ten-step example passes through the API, not only the pure functions.
 - [ ] **F13 Record and summary.** Print pages for A4 and Letter, client's own copy, `Check record`. *Done when* changing a photo file on disk is detected and a Bangla and a Greek name print correctly.
 - [ ] **F14 Landing page, demo data, README.** Honest landing page with real screens, `pnpm seed`, home-screen manifest check, README with setup, limits and phone testing. *Done when* the finish checks below pass.
 
@@ -294,3 +294,4 @@ Each ends with typecheck, lint, unit tests green, then commit and push.
 - **F11, asking again needs a change.** A new version that is the same as the last one isn't sent, unless the client declined it.
 - **F11, starting at own risk** is recorded once per version round and keeps that draft from being deleted. It ends when the client signs.
 - **F11, two phones editing one draft.** If both change it before syncing, the later one is told so and keeps its own text until its owner changes something again; nothing is overwritten silently.
+- **F12, billing** sends the signed price that was on screen, so a price that has changed since is refused and not billed blind. Undo takes off only the last mark; the history keeps both. The new job total also shows on the capture screen, under the job's name.

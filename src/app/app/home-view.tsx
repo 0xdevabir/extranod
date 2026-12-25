@@ -8,7 +8,8 @@ import { InstallHint } from "@/components/install-hint";
 import { Notice } from "@/components/notice";
 import { PhotoInput } from "@/components/photo-input";
 import { newId } from "@/lib/id";
-import { mergeExtras } from "@/lib/offline/merge";
+import { formatMoney } from "@/lib/money";
+import { mergeExtras, totalsOf } from "@/lib/offline/merge";
 import { addPhotos, discardDraft, refresh, startDraft, useApp } from "@/lib/offline/store";
 import { go } from "@/lib/use-view";
 import type { JobView } from "@/server/jobs";
@@ -46,6 +47,12 @@ export function HomeView({ job }: { job: JobView | null }) {
         <span className="min-w-0 truncate text-xl">{job ? job.name : "Choose job later"}</span>
         <ChevronIcon />
       </button>
+      {job && (
+        <Link href={`/app/jobs/${job.id}`} className="mt-1 flex min-h-14 flex-wrap items-center justify-between gap-x-4 px-1">
+          New job total
+          <span className="figures text-xl">{formatMoney(totalsOf(job, rows).newTotalMinor, job.currency)}</span>
+        </Link>
+      )}
       {!job && <p className="mt-2">{boot ? "No jobs on this phone yet." : "Your jobs haven't loaded on this phone yet."} You can photograph the extra now and choose its job later.</p>}
 
       {lostPhoto && (

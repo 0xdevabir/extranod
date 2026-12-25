@@ -1,9 +1,10 @@
 import type { EventType } from "@/server/events";
+import { formatMoney } from "./money";
 
-type Payload = { version?: number; by?: string; body?: string; method?: string; said?: string };
+type Payload = { version?: number; by?: string; body?: string; method?: string; said?: string; minor?: number; currency?: string };
 
 /** One line of an extra's history in plain words. Null for steps that only matter to the record itself. */
-export function historyLine(type: EventType, { version, by, body, method, said }: Payload, clientName: string | null): string | null {
+export function historyLine(type: EventType, { version, by, body, method, said, minor, currency }: Payload, clientName: string | null): string | null {
   const client = clientName || "The client";
   const how = method === "link" ? "by private link" : "on the contractor's phone";
   switch (type) {
@@ -32,8 +33,8 @@ export function historyLine(type: EventType, { version, by, body, method, said }
     case "risk":
       return `${by} decided to start without approval`;
     case "billed":
-      return "Marked as billed";
+      return `Marked as billed at ${formatMoney(minor!, currency!)}`;
     case "not_billed":
-      return "No longer marked as billed";
+      return "Last billed mark taken off";
   }
 }

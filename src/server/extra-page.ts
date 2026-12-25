@@ -29,6 +29,7 @@ export function extraPage(businessId: string, id: string) {
     decision: decision ? decisionView(decision) : null,
     link: link && linkWorks(link) ? { id: link.id, url: linkUrl(link), seenAt: link.firstSeenAt, expiresAt: link.viewUntil ?? link.expiresAt } : null,
     questions: seen ? questionsOf(tx, seen.id).map(questionView) : [],
+    billedAt: extra.billedAt,
     lateAnswer: names.has("late_answer"),
     overlap: names.has("offline_overlap"),
     history: events
