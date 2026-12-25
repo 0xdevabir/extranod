@@ -1,0 +1,4 @@
+# pnpm 11 will not run a package's build script unless it is allowed here.
+allowBuilds:
+  better-sqlite3: true
+  esbuild: true

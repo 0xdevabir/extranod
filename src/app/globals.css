@@ -1,0 +1,175 @@
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-concrete: #e9ecee;
+  --color-kerb: #c9d0d5;
+  --color-slab: #59636b;
+  --color-ink: #14181c;
+  --color-white: #ffffff;
+  --color-chalk: #1746b8;
+  --color-tape: #ffc61a;
+  --color-tape-deep: #e5ab00;
+  /* Green and red belong to the work gate. Nothing else may use them. */
+  --color-go: #0b6b35;
+  --color-stop: #b3201a;
+
+  --font-sign: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-text: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.4;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 1.2;
+  --text-2xl: 1.875rem;
+  --text-2xl--line-height: 1.15;
+  --text-3xl: 2.375rem;
+  --text-3xl--line-height: 1.1;
+  --text-4xl: 3.25rem;
+  --text-4xl--line-height: 1;
+
+  --radius-*: initial;
+  --radius-sm: 3px;
+  --radius: 6px;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    color-scheme: light;
+  }
+  body {
+    background: var(--color-concrete);
+    color: var(--color-ink);
+    font-family: var(--font-text);
+    font-size: var(--text-base);
+    line-height: 1.5;
+    -webkit-tap-highlight-color: transparent;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-sign);
+    font-weight: 700;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  a {
+    color: var(--color-chalk);
+    text-underline-offset: 0.18em;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-chalk);
+    outline-offset: 2px;
+  }
+  button,
+  label[for],
+  summary {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    min-height: 56px;
+    padding: 0.625rem 1.125rem;
+    border: 2px solid var(--color-ink);
+    border-radius: 6px;
+    background: var(--color-white);
+    color: var(--color-ink);
+    font-family: var(--font-sign);
+    font-weight: 600;
+    font-size: 1.25rem;
+    line-height: 1.15;
+    text-align: center;
+    text-decoration: none;
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .btn:disabled {
+    border-color: var(--color-slab);
+    color: var(--color-slab);
+    background: var(--color-concrete);
+  }
+  .btn-main {
+    background: var(--color-tape);
+    font-weight: 700;
+  }
+  .btn-main:hover:not(:disabled) {
+    background: var(--color-tape-deep);
+  }
+  .btn-quiet {
+    border-color: transparent;
+    background: transparent;
+    color: var(--color-chalk);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+  .field {
+    display: block;
+    width: 100%;
+    min-height: 56px;
+    padding: 0.625rem 0.875rem;
+    border: 2px solid var(--color-slab);
+    border-radius: 6px;
+    background: var(--color-white);
+    color: var(--color-ink);
+    font-size: 1.125rem;
+  }
+  .field:focus {
+    border-color: var(--color-chalk);
+    outline: 2px solid var(--color-chalk);
+    outline-offset: 0;
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--color-ink);
+    border-left-width: 8px;
+  }
+  .field::placeholder {
+    color: var(--color-slab);
+  }
+  .panel {
+    background: var(--color-white);
+    border: 1px solid var(--color-kerb);
+    border-radius: 6px;
+  }
+  /* Errors and notices are ink on white with a thick bar, never red. */
+  .notice {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background: var(--color-white);
+    border: 1px solid var(--color-kerb);
+    border-left: 8px solid var(--color-ink);
+    border-radius: 3px;
+  }
+  .notice-info {
+    border-left-color: var(--color-tape);
+  }
+}
+
+@layer utilities {
+  .sign {
+    font-family: var(--font-sign);
+    font-weight: 700;
+  }
+  .figures {
+    font-family: var(--font-sign);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
