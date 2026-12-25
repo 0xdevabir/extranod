@@ -29,6 +29,13 @@
       "when": 1798212062000,
       "tag": "0003_extras_and_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798212342933,
+      "tag": "0004_saved_items",
+      "breakpoints": true
     }
   ]
 }

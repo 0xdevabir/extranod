@@ -5,7 +5,7 @@ import { JobForm } from "@/components/job-form";
 import { Logo } from "@/components/logo";
 import { Notice } from "@/components/notice";
 import { listenForPhotoProblems, refresh, start, useApp } from "@/lib/offline/store";
-import { useView } from "@/lib/use-view";
+import { go, useView } from "@/lib/use-view";
 import { currentJob } from "@/lib/who";
 import { HomeView } from "./home-view";
 import { JobsView } from "./jobs-view";
@@ -50,7 +50,7 @@ export function AppClient() {
 
   let screen: React.ReactNode;
   if (view.name === "jobs") screen = <JobsView current={draft ? (boot?.jobs.find((j) => j.id === draft.jobId) ?? null) : job} extraId={view.extraId} />;
-  else if (view.name === "price" && draft) screen = <PriceView key={draft.id} draft={draft} job={boot?.jobs.find((j) => j.id === draft.jobId) ?? null} />;
+  else if (view.name === "price" && draft) screen = <PriceView key={draft.id} draft={draft} job={boot?.jobs.find((j) => j.id === draft.jobId) ?? null} footer={<button className="btn btn-main w-full" onClick={() => go("home")}>Keep as draft</button>} />;
   else if (boot && !boot.jobs.length && reachable && !drafts.length) {
     screen = (
       <>

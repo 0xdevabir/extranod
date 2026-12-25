@@ -68,3 +68,16 @@ export const jobInput = z.object({ id: uuid, ...jobFields });
 export const jobPatch = z.object({ ...jobFields, archived: z.boolean(), used: z.literal(true) }).partial();
 export type JobInput = z.infer<typeof jobInput>;
 export type JobPatch = z.infer<typeof jobPatch>;
+
+const savedItemFields = {
+  name: cleanText(1, 120, "Name"),
+  unit: cleanText(1, 12, "Unit"),
+  unitPriceMinor: minor.min(0, "The price can't be below zero"),
+  kind: z.enum(["labour", "item"]),
+  markupMilliPct: markup,
+  taxable: z.boolean(),
+};
+export const savedItemInput = z.object({ id: uuid, currency: currency.optional(), ...savedItemFields });
+export const savedItemPatch = z.object({ ...savedItemFields, archived: z.boolean(), used: z.literal(true) }).partial();
+export type SavedItemInput = z.infer<typeof savedItemInput>;
+export type SavedItemPatch = z.infer<typeof savedItemPatch>;

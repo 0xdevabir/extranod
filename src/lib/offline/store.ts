@@ -8,7 +8,7 @@ import { openLocalDb, type LocalDb, type LocalDraft } from "./db";
 import { preparePhoto } from "./image";
 
 /** Bump when the shape of the bootstrap answer changes, so an old copy on a phone is not misread. */
-const BOOT_KEY = "boot-1";
+const BOOT_KEY = "boot-2";
 
 export type AppState = {
   /** "blocked" means this browser refuses to store anything. */

@@ -148,3 +148,22 @@ export const versionPhotos = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.versionId, t.position] }), index("version_photos_photo").on(t.photoId)],
 );
+
+export const savedItems = sqliteTable(
+  "saved_items",
+  {
+    id: text("id").primaryKey(),
+    businessId: text("business_id").notNull().references(() => businesses.id),
+    name: text("name").notNull(),
+    unit: text("unit").notNull(),
+    unitPriceMinor: integer("unit_price_minor").notNull(),
+    currency: text("currency").notNull(),
+    kind: text("kind").$type<"labour" | "item">().notNull(),
+    markupMilliPct: integer("markup_milli_pct").notNull().default(0),
+    taxable: flag("taxable").notNull().default(true),
+    useCount: integer("use_count").notNull().default(0),
+    archivedAt: text("archived_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("saved_items_business").on(t.businessId, t.archivedAt)],
+);

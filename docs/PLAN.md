@@ -251,7 +251,7 @@ Each ends with typecheck, lint, unit tests green, then commit and push.
 - [x] **F4 Jobs.** Create, edit, switch, archive; empty state leads straight to the first job.
 - [x] **F5 Capture on the phone.** `/app` page, camera, resize, IndexedDB drafts, "Choose job later". *Done when* a reload at any point keeps photo and text.
 - [x] **F6 Photo pipeline.** Section 7. *Done when* tests cover GPS removal, rotation, disguised SVG, GIF, HEIC, 8 MB + 1 byte, oversized pixels, a repeat upload, someone else's photo.
-- [ ] **F7 Quick pricing.** Saved items, custom price, lines, markup, tax, credit, days, sticky total. *Done when* unit cost and markup are absent from every client-visible payload.
+- [x] **F7 Quick pricing.** Saved items, custom price, lines, markup, tax, credit, days, sticky total. *Done when* unit cost and markup are absent from every client-visible payload.
 - [ ] **F8 Sync and offline.** Outbox, `/api/sync`, service worker, status line, expired-login pause, logout warning. *Done when* browser tests pass for: capture offline then reconnect; reply lost after the server saved; two tabs; reload mid-upload. Each ends with exactly one extra and the right photos.
 - [ ] **F9 Sign on this phone + locked record.** Client view, drawn/typed signature, decline, fingerprints, triggers. *Done when* the fast path test passes at **6 touches or fewer** and custom at 9 or fewer, offline signing syncs once, and raw SQL cannot alter a signed row.
 - [ ] **F10 Private link.** Create, share/copy, expire, turn off, client page, approve, decline with reason, question and answer, "seen", "Needs you" count. *Done when* tests cover expired, revoked, guessed, reused and simultaneous use, a preview fetch leaves no trace, and the link path is **5 touches or fewer**.

@@ -74,7 +74,7 @@ export function Choices<T extends string | number>({
   return (
     <fieldset>
       <legend className="mb-1.5 font-bold">{legend}</legend>
-      <div className={columns ? "grid grid-cols-3 gap-2" : "grid gap-2"}>
+      <div className={columns ? "grid auto-cols-fr grid-flow-col gap-2" : "grid gap-2"}>
         {options.map((option) => (
           <label
             key={option.value}
