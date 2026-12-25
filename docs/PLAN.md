@@ -252,7 +252,7 @@ Each ends with typecheck, lint, unit tests green, then commit and push.
 - [x] **F5 Capture on the phone.** `/app` page, camera, resize, IndexedDB drafts, "Choose job later". *Done when* a reload at any point keeps photo and text.
 - [x] **F6 Photo pipeline.** Section 7. *Done when* tests cover GPS removal, rotation, disguised SVG, GIF, HEIC, 8 MB + 1 byte, oversized pixels, a repeat upload, someone else's photo.
 - [x] **F7 Quick pricing.** Saved items, custom price, lines, markup, tax, credit, days, sticky total. *Done when* unit cost and markup are absent from every client-visible payload.
-- [ ] **F8 Sync and offline.** Outbox, `/api/sync`, service worker, status line, expired-login pause, logout warning. *Done when* browser tests pass for: capture offline then reconnect; reply lost after the server saved; two tabs; reload mid-upload. Each ends with exactly one extra and the right photos.
+- [x] **F8 Sync and offline.** Outbox, `/api/sync`, service worker, status line, expired-login pause, logout warning. *Done when* browser tests pass for: capture offline then reconnect; reply lost after the server saved; two tabs; reload mid-upload. Each ends with exactly one extra and the right photos.
 - [ ] **F9 Sign on this phone + locked record.** Client view, drawn/typed signature, decline, fingerprints, triggers. *Done when* the fast path test passes at **6 touches or fewer** and custom at 9 or fewer, offline signing syncs once, and raw SQL cannot alter a signed row.
 - [ ] **F10 Private link.** Create, share/copy, expire, turn off, client page, approve, decline with reason, question and answer, "seen", "Needs you" count. *Done when* tests cover expired, revoked, guessed, reused and simultaneous use, a preview fetch leaves no trace, and the link path is **5 touches or fewer**.
 - [ ] **F11 New versions and work gate.** Revise, revoke old links, old-versus-new for the client, plates everywhere, own-risk record.
@@ -277,3 +277,9 @@ Each ends with typecheck, lint, unit tests green, then commit and push.
 - Playwright also uses 3105 with its own `DATA_DIR`, against a production build. Stop your own dev server first, by its process id.
 - Next 16: `params`, `cookies()` and `headers()` are async; middleware is now `proxy.ts`. Avoid it here, because it can cap upload size.
 - Do not add steps to the fast path to make another feature easier. If a touch target is missed, fix the flow, not the test.
+
+## Changes from plan
+- **No `sync_ops` table.** Every kind of sync call is safe to repeat because of the ids made on the phone: an extra and version id, a photo id with its hash, a version's single decision. The stored state gives the repeat its answer, so a second record of each call adds nothing.
+- **Outbox.** Drafts and photos carry their own "not sent yet" mark (`rev` against `syncedRev`, photo state) instead of being copied into a queue. What is left to send is worked out from what is stored, so the two can't disagree. The separate outbox holds only what has no other home: deletions and signatures.
+- **Draft photos.** A draft lists the photo ids it wants (`photo_ids_json`). `version_photos` is written once, at the moment a version is locked, and only when every photo has arrived.
+- **Offline page.** Pages under `/app/` other than the main one show a small "This page needs signal" page that leads back to the capture screen.

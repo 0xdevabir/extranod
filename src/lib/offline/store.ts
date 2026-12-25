@@ -1,3 +1,4 @@
+import { deleteDB } from "idb";
 import { useSyncExternalStore } from "react";
 import type { Bootstrap } from "@/server/bootstrap";
 import { ApiError, callApi } from "../api-client";
@@ -6,9 +7,10 @@ import { newId } from "../id";
 import { rememberedUser, rememberUser } from "../who";
 import { openLocalDb, type LocalDb, type LocalDraft } from "./db";
 import { preparePhoto } from "./image";
+import { findWork, isEmpty, kick, setUpSync, type Problem, type Waiting } from "./sync";
 
 /** Bump when the shape of the bootstrap answer changes, so an old copy on a phone is not misread. */
-const BOOT_KEY = "boot-2";
+const BOOT_KEY = "boot-3";
 
 export type AppState = {
   /** "blocked" means this browser refuses to store anything. */
@@ -20,9 +22,26 @@ export type AppState = {
   reachable: boolean;
   /** The phone closed the page while the camera was open. */
   lostPhoto: boolean;
+  waiting: Waiting;
+  /** Things the server refused, which need the contractor. */
+  problems: Problem[];
+  /** Extras deleted here, which the server's list may still show. */
+  removed: string[];
+  sending: boolean;
 };
 
-let state: AppState = { phase: "starting", boot: null, drafts: [], signedOut: false, reachable: true, lostPhoto: false };
+let state: AppState = {
+  phase: "starting",
+  boot: null,
+  drafts: [],
+  signedOut: false,
+  reachable: true,
+  lostPhoto: false,
+  waiting: { extras: 0, photos: 0 },
+  problems: [],
+  removed: [],
+  sending: false,
+};
 const starting = state;
 let db: LocalDb | null = null;
 let userId: string | null = null;
@@ -56,13 +75,44 @@ export function getLocalDb(): LocalDb {
 async function reload(): Promise<void> {
   if (!db) return;
   const drafts = await db.getAll("drafts");
-  set({ drafts: drafts.sort((a, b) => b.createdAt.localeCompare(a.createdAt)) });
+  const { waiting, problems, removed } = await findWork(db);
+  set({ drafts: drafts.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), waiting, problems, removed });
 }
 
 /** After a change: refresh this page and tell other open tabs. */
 async function changed(): Promise<void> {
   await reload();
   channel?.postMessage("changed");
+}
+
+/** Typing sends once it pauses, not on every letter. */
+const TYPING_MS = 1_200;
+let savedCount = 0;
+
+/** Drops copies the server has a newer version of, for example after a change on another phone. */
+async function tidy(boot: Bootstrap): Promise<void> {
+  const local = getLocalDb();
+  for (const draft of await local.getAll("drafts")) {
+    if (draft.rev !== draft.syncedRev || draft.untouched) continue;
+    // The answer may be older than what another tab has just saved.
+    if (Date.now() - Date.parse(draft.updatedAt) < 60_000) continue;
+    const loose = await local.getAllFromIndex("photos", "extra", draft.id);
+    if (loose.some((photo) => photo.state !== "uploaded")) continue;
+    const extra = boot.extras.find((e) => e.id === draft.id);
+    if (extra && extra.rev === draft.rev && extra.latest.id === draft.versionId && extra.latest.status === "draft") continue;
+    const tx = local.transaction(["drafts", "photos"], "readwrite");
+    const now = await tx.objectStore("drafts").get(draft.id);
+    if (now && now.rev === draft.rev) {
+      await tx.objectStore("drafts").delete(draft.id);
+      await deletePhotosOf(tx.objectStore("photos"), draft.id);
+    }
+    await tx.done;
+  }
+}
+
+type PhotoStore = { index(name: "extra"): { getAllKeys(id: string): Promise<string[]> }; delete(id: string): Promise<void> };
+async function deletePhotosOf(store: PhotoStore, extraId: string): Promise<void> {
+  for (const key of await store.index("extra").getAllKeys(extraId)) await store.delete(key);
 }
 
 async function openFor(id: string): Promise<void> {
@@ -79,6 +129,21 @@ async function openFor(id: string): Promise<void> {
   const boot = ((await db.get("cache", BOOT_KEY)) as Bootstrap | undefined) ?? null;
   set({ boot, lostPhoto: empty.length > 0 });
   await reload();
+  setUpSync({
+    db,
+    userId: id,
+    changed,
+    report: ({ sending, reachable, signedOut }) =>
+      set({
+        ...(sending !== undefined && { sending }),
+        ...(reachable !== undefined && { reachable }),
+        ...(signedOut !== undefined && { signedOut }),
+      }),
+    saved: async () => {
+      savedCount++;
+      await refresh();
+    },
+  });
   void finishPhotos();
 }
 
@@ -96,23 +161,68 @@ export function start(): Promise<void> {
     }
     await refresh();
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") void reload().then(refresh);
+      if (document.visibilityState === "visible") void reload().then(wake);
     });
-    window.addEventListener("online", () => void refresh());
+    window.addEventListener("online", () => void wake());
+    kick();
   })();
   return started;
 }
 
+/** The app was opened or signal came back. */
+async function wake(): Promise<void> {
+  kick(0, true);
+  await refresh();
+}
+
+/** For "Try again" on something the server refused. */
+export async function retryProblems(): Promise<void> {
+  const local = getLocalDb();
+  const tx = local.transaction(["drafts", "photos", "outbox"], "readwrite");
+  for (const draft of await tx.objectStore("drafts").getAll()) if (draft.problem) await tx.objectStore("drafts").put({ ...draft, problem: null });
+  for (const item of await tx.objectStore("outbox").getAll()) if (item.problem) await tx.objectStore("outbox").put({ ...item, problem: null });
+  await tx.done;
+  await changed();
+  kick(0, true);
+}
+
+/** How many extras exist only on this phone. Works on pages where the app itself isn't running. */
+export async function countUnsaved(): Promise<number> {
+  const id = rememberedUser();
+  if (!id) return 0;
+  const local = await openLocalDb(id);
+  try {
+    return (await findWork(local)).unsaved;
+  } finally {
+    local.close();
+  }
+}
+
+/** Empties this phone after signing out. Only for when nothing is unsaved. */
+export async function forgetThisPhone(): Promise<void> {
+  const id = rememberedUser();
+  db?.close();
+  channel?.close();
+  if (id) await deleteDB(`extranod-${id}`);
+}
+
 /** Fetches fresh jobs, prices and answers. Keeps the copy on the phone if there is no signal. */
 export async function refresh(): Promise<void> {
+  const before = savedCount;
   try {
     const boot = await callApi<Bootstrap>("/api/bootstrap", { timeoutMs: 15_000 });
     if (boot.userId !== userId) {
       rememberUser(boot.userId);
       await openFor(boot.userId);
     }
+    // An answer asked for before the last save would be missing it.
+    if (before !== savedCount) return void set({ phase: "ready" });
     await db!.put("cache", boot, BOOT_KEY);
+    if (!state.sending) await tidy(boot);
+    const wasOut = state.signedOut;
     set({ boot, phase: "ready", signedOut: false, reachable: true });
+    await reload();
+    if (wasOut) kick(0, true);
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       if (!userId) return window.location.assign("/login");
@@ -125,9 +235,6 @@ export async function refresh(): Promise<void> {
     }
   }
 }
-
-export const isEmpty = (draft: LocalDraft) =>
-  !draft.content.photoIds.length && !draft.content.lines.length && !draft.content.description.trim();
 
 export function businessMoney(): MoneySettings | null {
   const business = state.boot?.business;
@@ -146,7 +253,8 @@ export function moneyForJob(jobId: string | null): MoneySettings | null {
 function blankDraft(id: string, jobId: string | null, awaitingPhoto: boolean): LocalDraft {
   const now = new Date().toISOString();
   return {
-    id, versionId: newId(), jobId, rev: 1, content: emptyContent(moneyForJob(jobId)), createdAt: now, updatedAt: now, awaitingPhoto,
+    id, versionId: newId(), jobId, rev: 1, syncedRev: 0, content: emptyContent(moneyForJob(jobId)), createdAt: now, updatedAt: now,
+    awaitingPhoto, untouched: false, problem: null,
   };
 }
 
@@ -169,10 +277,30 @@ export async function updateDraft(id: string, change: (content: DraftContent) =>
       content: change(draft.content),
       rev: draft.rev + 1,
       updatedAt: new Date().toISOString(),
+      untouched: false,
+      problem: null,
     });
   }
   await tx.done;
   await changed();
+  kick(TYPING_MS);
+}
+
+/** Brings a draft made on another phone, or kept only on the server, to this one. */
+export async function openServerDraft(id: string): Promise<boolean> {
+  const extra = state.boot?.extras.find((e) => e.id === id);
+  if (!extra || extra.latest.status !== "draft") return false;
+  const now = new Date().toISOString();
+  const tx = getLocalDb().transaction("drafts", "readwrite");
+  if (!(await tx.store.get(id))) {
+    await tx.store.put({
+      id, versionId: extra.latest.id, jobId: extra.jobId, rev: extra.rev, syncedRev: extra.rev, content: extra.latest.content,
+      createdAt: now, updatedAt: now, awaitingPhoto: false, untouched: false, problem: null,
+    });
+  }
+  await tx.done;
+  await changed();
+  return true;
 }
 
 /** Moving to a job also takes that job's currency, unless something is already priced. */
@@ -182,11 +310,17 @@ export async function chooseJob(id: string, jobId: string): Promise<void> {
 }
 
 export async function discardDraft(id: string): Promise<void> {
-  const tx = getLocalDb().transaction(["drafts", "photos"], "readwrite");
+  const tx = getLocalDb().transaction(["drafts", "photos", "outbox"], "readwrite");
+  const draft = await tx.objectStore("drafts").get(id);
   await tx.objectStore("drafts").delete(id);
-  for (const key of await tx.objectStore("photos").index("extra").getAllKeys(id)) await tx.objectStore("photos").delete(key);
+  await deletePhotosOf(tx.objectStore("photos"), id);
+  // It may already be on the server, or on its way there.
+  if (draft && draft.jobId && !draft.awaitingPhoto) {
+    await tx.objectStore("outbox").put({ opId: newId(), extraId: id, type: "discard_draft", problem: null, createdAt: new Date().toISOString() });
+  }
   await tx.done;
   await changed();
+  kick();
 }
 
 /** Keeps the untouched file first, then makes it smaller, so a flat battery loses nothing. */
@@ -199,9 +333,9 @@ export async function addPhotos(extraId: string, jobId: string | null, files: Fi
   for (const { bytes, type } of read.slice(0, MAX_PHOTOS - photoIds.length)) {
     const id = newId();
     photoIds.push(id);
-    await tx.objectStore("photos").put({ id, extraId, bytes, type, ready: false, createdAt: now });
+    await tx.objectStore("photos").put({ id, extraId, bytes, type, state: "raw", problem: null, createdAt: now });
   }
-  await tx.objectStore("drafts").put({ ...draft, awaitingPhoto: false, rev: draft.rev + 1, updatedAt: now, content: { ...draft.content, photoIds } });
+  await tx.objectStore("drafts").put({ ...draft, awaitingPhoto: false, untouched: false, problem: null, rev: draft.rev + 1, updatedAt: now, content: { ...draft.content, photoIds } });
   await tx.done;
   await changed();
   await finishPhotos();
@@ -218,14 +352,15 @@ let finishing: Promise<void> = Promise.resolve();
 export function finishPhotos(): Promise<void> {
   finishing = finishing.then(async () => {
     const local = getLocalDb();
-    for (const key of await local.getAllKeys("photos")) {
+    const raw = IDBKeyRange.bound(["raw", ""], ["raw", "\uffff"]);
+    for (const key of await local.getAllKeysFromIndex("photos", "state", raw)) {
       const photo = await local.get("photos", key);
-      if (!photo || photo.ready) continue;
+      if (photo?.state !== "raw") continue;
       try {
         const bytes = await preparePhoto(photo.bytes, photo.type);
-        // Only if it hasn't been removed meanwhile.
+        // Not if it was removed meanwhile, or another tab got there first and may have sent it.
         const tx = local.transaction("photos", "readwrite");
-        if (await tx.store.get(key)) await tx.store.put({ ...photo, bytes, type: "image/jpeg", ready: true });
+        if ((await tx.store.get(key))?.state === "raw") await tx.store.put({ ...photo, bytes, type: "image/jpeg", state: "ready" });
         await tx.done;
       } catch (error) {
         await removePhoto(photo.extraId, key);
@@ -233,6 +368,7 @@ export function finishPhotos(): Promise<void> {
       }
     }
     await changed();
+    kick();
   }).catch(() => {});
   return finishing;
 }

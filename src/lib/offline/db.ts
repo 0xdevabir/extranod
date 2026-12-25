@@ -9,12 +9,21 @@ export type LocalDraft = {
   jobId: string | null;
   /** Goes up with every change, so the server can ignore an older copy that arrives late. */
   rev: number;
+  /** The newest `rev` the server has confirmed. 0 means it has never been saved there. */
+  syncedRev: number;
   content: DraftContent;
   createdAt: string;
   updatedAt: string;
   /** The camera was opened and hasn't come back yet. */
   awaitingPhoto: boolean;
+  /** Copied from a signed or sent version to change it, but nothing has been changed yet. */
+  untouched: boolean;
+  /** Why the server refused it, in words for the contractor. */
+  problem: string | null;
 };
+
+/** raw: as it came from the camera. ready: upright, smaller, waiting to upload. */
+export type PhotoState = "raw" | "ready" | "uploaded" | "refused";
 
 export type LocalPhoto = {
   id: string;
@@ -22,14 +31,25 @@ export type LocalPhoto = {
   /** ArrayBuffer, not Blob: older iPhones lose stored Blobs. */
   bytes: ArrayBuffer;
   type: string;
-  /** False until it has been turned upright and made smaller. */
-  ready: boolean;
+  state: PhotoState;
+  problem: string | null;
+  createdAt: string;
+};
+
+/** Things that must reach the server and aren't a draft or a photo. */
+export type OutboxItem = {
+  /** Made once on the phone, so sending it twice does the work once. */
+  opId: string;
+  extraId: string;
+  type: "discard_draft";
+  problem: string | null;
   createdAt: string;
 };
 
 export interface ExtraNodSchema extends DBSchema {
   drafts: { key: string; value: LocalDraft };
-  photos: { key: string; value: LocalPhoto; indexes: { extra: string } };
+  photos: { key: string; value: LocalPhoto; indexes: { extra: string; state: [string, string] } };
+  outbox: { key: string; value: OutboxItem; indexes: { extra: string } };
   cache: { key: string; value: unknown };
 }
 export type LocalDb = IDBPDatabase<ExtraNodSchema>;
@@ -39,7 +59,10 @@ export function openLocalDb(userId: string): Promise<LocalDb> {
     upgrade(db, from) {
       if (from < 1) {
         db.createObjectStore("drafts", { keyPath: "id" });
-        db.createObjectStore("photos", { keyPath: "id" }).createIndex("extra", "extraId");
+        const photos = db.createObjectStore("photos", { keyPath: "id" });
+        photos.createIndex("extra", "extraId");
+        photos.createIndex("state", ["state", "extraId"]);
+        db.createObjectStore("outbox", { keyPath: "opId" }).createIndex("extra", "extraId");
         db.createObjectStore("cache");
       }
     },

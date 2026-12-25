@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { MAX_DAYS, MAX_LINES, MAX_PHOTOS } from "./draft";
 import { CURRENCIES, MAX_MINOR } from "./money";
 
 /** Trims, joins accents, and refuses control characters. Used for every typed text. */
 export const cleanText = (min: number, max: number, label: string) =>
   z
     .string()
-    .transform((value) => value.normalize("NFC").replace(/\r\n?/g, "\n").trim())
+    .transform((value) => value.normalize("NFC").replace(/\r\n?/g, "\n").replace(/\t/g, " ").trim())
     .pipe(
       z
         .string()
@@ -81,3 +82,37 @@ export const savedItemInput = z.object({ id: uuid, currency: currency.optional()
 export const savedItemPatch = z.object({ ...savedItemFields, archived: z.boolean(), used: z.literal(true) }).partial();
 export type SavedItemInput = z.infer<typeof savedItemInput>;
 export type SavedItemPatch = z.infer<typeof savedItemPatch>;
+
+const draftLine = z.object({
+  id: z.string().min(1).max(40),
+  description: cleanText(0, 500, "Description"),
+  unit: cleanText(0, 12, "Unit"),
+  qtyMilli: z.int().min(0).max(100_000_000, "That quantity is too big").nullable(),
+  unitMinor: minor.nullable(),
+  markupMilliPct: markup.nullable(),
+  taxable: z.boolean(),
+});
+export const moneySettings = z.object({ currency, taxMode, taxName: cleanText(1, 20, "Tax name"), taxRateMilliPct: taxRate });
+export const draftContent = z.object({
+  description: cleanText(0, 500, "Description"),
+  reason: z.enum(["client_asked", "hidden_problem", "design_change"]),
+  addedDays: z.int().min(-MAX_DAYS).max(MAX_DAYS),
+  money: moneySettings.nullable(),
+  lines: z.array(draftLine).max(MAX_LINES, `An extra can have up to ${MAX_LINES} lines`),
+  photoIds: z
+    .array(uuid)
+    .max(MAX_PHOTOS, `An extra can have up to ${MAX_PHOTOS} photos`)
+    .refine((ids) => new Set(ids).size === ids.length, "The same photo is there twice"),
+});
+
+export const saveDraftInput = z.object({
+  type: z.literal("save_draft"),
+  extraId: uuid,
+  versionId: uuid,
+  jobId: uuid,
+  rev: z.int().min(1).max(1e9),
+  content: draftContent,
+});
+export const discardInput = z.object({ type: z.literal("discard_draft"), extraId: uuid });
+export const syncInput = z.discriminatedUnion("type", [saveDraftInput, discardInput]);
+export type SaveDraftInput = z.input<typeof saveDraftInput>;

@@ -2,6 +2,7 @@ import "server-only";
 import { businessView } from "./accounts";
 import type { Session } from "./auth";
 import { isLocalAddress } from "./env";
+import { listExtras } from "./extras";
 import { jobView, listJobs } from "./jobs";
 import { listSavedItems } from "./saved-items";
 
@@ -13,6 +14,7 @@ export function bootstrap(session: Session) {
     linksAreLocal: isLocalAddress(),
     jobs: listJobs(session.businessId).map(jobView),
     savedItems: listSavedItems(session.businessId),
+    extras: listExtras(session.businessId),
   };
 }
 export type Bootstrap = ReturnType<typeof bootstrap>;

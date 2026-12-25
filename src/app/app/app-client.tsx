@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ServiceWorker } from "@/components/service-worker";
 import { JobForm } from "@/components/job-form";
 import { Logo } from "@/components/logo";
 import { Notice } from "@/components/notice";
-import { listenForPhotoProblems, refresh, start, useApp } from "@/lib/offline/store";
+import { listenForPhotoProblems, openServerDraft, refresh, start, useApp } from "@/lib/offline/store";
 import { go, useView } from "@/lib/use-view";
 import { currentJob } from "@/lib/who";
 import { HomeView } from "./home-view";
@@ -12,7 +13,7 @@ import { JobsView } from "./jobs-view";
 import { PriceView } from "./price-view";
 
 export function AppClient() {
-  const { phase, boot, drafts, reachable } = useApp();
+  const { phase, boot, drafts, reachable, removed } = useApp();
   const view = useView();
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -20,6 +21,12 @@ export function AppClient() {
     void start();
     return listenForPhotoProblems(setProblem);
   }, []);
+
+  // Started on another phone, so only the server has it.
+  const missing = phase === "ready" && !!view.extraId && !drafts.some((d) => d.id === view.extraId) && !removed.includes(view.extraId);
+  useEffect(() => {
+    if (missing) void openServerDraft(view.extraId!);
+  }, [missing, view.extraId]);
 
   if (phase === "starting") {
     return (
@@ -75,6 +82,7 @@ export function AppClient() {
         </div>
       )}
       {screen}
+      <ServiceWorker />
     </>
   );
 }

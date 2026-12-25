@@ -40,3 +40,21 @@ export async function makeJob(account: Account, over: object = {}): Promise<stri
 }
 
 export const businessIdOf = (account: Account) => getDb().select().from(users).where(eq(users.id, account.userId)).get()!.businessId;
+
+/** One line of 100.00 with 20% tax on top: 120.00. */
+export const draftBody = (jobId: string, over: Record<string, unknown> = {}) => ({
+  type: "save_draft",
+  extraId: newId(),
+  versionId: newId(),
+  jobId,
+  rev: 1,
+  content: {
+    description: "Move the drain",
+    reason: "client_asked",
+    addedDays: 1,
+    money: { currency: "GBP", taxMode: "exclusive", taxName: "VAT", taxRateMilliPct: 20_000 },
+    lines: [{ id: "a", description: "Move the drain", unit: "each", qtyMilli: 1000, unitMinor: 10_000 as number | null, markupMilliPct: 0, taxable: true }],
+    photoIds: [] as string[],
+    ...over,
+  },
+});
