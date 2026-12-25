@@ -47,3 +47,22 @@ export const sessions = sqliteTable(
   },
   (t) => [index("sessions_user").on(t.userId)],
 );
+
+export const jobs = sqliteTable(
+  "jobs",
+  {
+    id: text("id").primaryKey(),
+    businessId: text("business_id").notNull().references(() => businesses.id),
+    name: text("name").notNull(),
+    clientName: text("client_name"),
+    address: text("address"),
+    currency: text("currency").notNull(),
+    originalMinor: integer("original_minor").notNull(),
+    plannedFinish: text("planned_finish"),
+    archivedAt: text("archived_at"),
+    lastUsedAt: text("last_used_at").notNull(),
+    nextExtraNo: integer("next_extra_no").notNull().default(1),
+    createdAt: createdAt(),
+  },
+  (t) => [index("jobs_business").on(t.businessId, t.archivedAt)],
+);

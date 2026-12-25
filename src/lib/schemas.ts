@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CURRENCIES } from "./money";
+import { CURRENCIES, MAX_MINOR } from "./money";
 
 /** Trims, joins accents, and refuses control characters. Used for every typed text. */
 export const cleanText = (min: number, max: number, label: string) =>
@@ -47,3 +47,24 @@ export const businessInput = z.object({
   linkDays: z.union([z.literal(3), z.literal(14), z.literal(30)]),
 });
 export type BusinessInput = z.infer<typeof businessInput>;
+
+const minor = z.int().min(-MAX_MINOR).max(MAX_MINOR, "That amount is too big");
+export const plainDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date")
+  .refine((v) => {
+    const date = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(v);
+  }, "That date doesn't exist");
+
+const jobFields = {
+  name: cleanText(1, 80, "Job name"),
+  clientName: optionalText(100, "Client name"),
+  address: optionalText(200, "Address"),
+  originalMinor: minor.min(0, "The agreed price can't be below zero"),
+  plannedFinish: z.union([z.null(), z.literal("").transform(() => null), plainDate]),
+};
+export const jobInput = z.object({ id: uuid, ...jobFields });
+export const jobPatch = z.object({ ...jobFields, archived: z.boolean(), used: z.literal(true) }).partial();
+export type JobInput = z.infer<typeof jobInput>;
+export type JobPatch = z.infer<typeof jobPatch>;

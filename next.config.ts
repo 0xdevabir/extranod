@@ -28,6 +28,7 @@ const csp = [
 
 const config: NextConfig = {
   poweredByHeader: false,
+  devIndicators: false,
   serverExternalPackages: ["better-sqlite3", "sharp"],
   // Lets a phone on the same network load the development build.
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*"],
