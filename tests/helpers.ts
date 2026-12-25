@@ -1,7 +1,12 @@
 import { eq } from "drizzle-orm";
+import sharp from "sharp";
+import { GET as bootRoute } from "@/app/api/bootstrap/route";
+import { PUT as putPhoto } from "@/app/api/photos/[id]/route";
+import { POST as syncRoute } from "@/app/api/sync/route";
 import { POST as registerRoute } from "@/app/api/auth/register/route";
 import { POST as postJob } from "@/app/api/jobs/route";
 import { newId } from "@/lib/id";
+import type { Bootstrap } from "@/server/bootstrap";
 import { getDb } from "@/server/db";
 import { users } from "@/server/schema";
 
@@ -58,3 +63,47 @@ export const draftBody = (jobId: string, over: Record<string, unknown> = {}) => 
     ...over,
   },
 });
+
+export const scribble: { kind: "drawn"; strokes: [number, number][][] } = {
+  kind: "drawn",
+  strokes: [Array.from({ length: 20 }, (_, i): [number, number] => [100 + i * 30, i % 2 ? 300 : 600])],
+};
+
+/** What a phone sends when a client answers `draft` in person. The job starts at 12,000.00. */
+export const decideBody = (draft: ReturnType<typeof draftBody>, over: Record<string, unknown> = {}, shown: Record<string, unknown> = {}) => ({
+  type: "decide",
+  opId: newId(),
+  extraId: draft.extraId,
+  versionId: draft.versionId,
+  cancels: false,
+  content: draft.content,
+  shown: {
+    businessName: "Harbour Tiling",
+    businessPhone: null,
+    jobName: "Bathroom",
+    clientName: "Anna",
+    netMinor: 10_000,
+    taxMinor: 2_000,
+    totalMinor: 12_000,
+    jobTotalMinor: 1_212_000,
+    ...shown,
+  },
+  decision: "approved",
+  declineReason: null,
+  signerName: "Anna Kowalska",
+  signature: scribble,
+  deviceAt: "2027-01-05T10:00:00.000Z",
+  ...over,
+});
+
+export async function addPhoto(account: Account, extraId: string, background = "#888"): Promise<string> {
+  const id = newId();
+  const raw = new Uint8Array(await sharp({ create: { width: 40, height: 30, channels: 3, background } }).jpeg().toBuffer());
+  const put = await putPhoto(req(`/api/photos/${id}?extraId=${extraId}`, { method: "PUT", cookie: account.cookie, raw }), ctx({ id }));
+  if (!put.ok) throw new Error(await put.text());
+  return id;
+}
+
+export const sync = (account: Account, body: unknown) => syncRoute(req("/api/sync", { cookie: account.cookie, body }), ctx());
+export const boot = async (account: Account) =>
+  (await (await bootRoute(req("/api/bootstrap", { cookie: account.cookie }), ctx())).json()) as Bootstrap;

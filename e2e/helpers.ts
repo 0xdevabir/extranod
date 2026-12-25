@@ -35,7 +35,7 @@ export const photoFile = async (background = "#7a8a90") => ({
 });
 
 export async function photograph(page: Page, background?: string): Promise<void> {
-  const [camera] = await Promise.all([page.waitForEvent("filechooser"), page.getByText("Photograph extra").click()]);
+  const [camera] = await Promise.all([page.waitForEvent("filechooser"), page.getByText("Photograph extra").tap()]);
   await camera.setFiles(await photoFile(background));
   await expect(page.getByText("Another photo")).toBeVisible();
 }
@@ -57,3 +57,29 @@ export async function photosOnServer(context: BrowserContext): Promise<number[]>
   }
   return counts;
 }
+
+/** Draws across the signature box like a finger would. */
+export async function sign(page: Page): Promise<void> {
+  const pad = page.locator(".pad");
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
+  await page.mouse.move(...at(0.15, 0.6));
+  await page.mouse.down();
+  for (let i = 1; i <= 24; i++) await page.mouse.move(...at(0.15 + i * 0.027, 0.5 + 0.25 * Math.sin(i * 1.1)));
+  await page.mouse.up();
+}
+
+/** Counts every touch the page really receives, apart from the signature itself. Call before opening the page. */
+export async function countTouches(page: Page): Promise<() => Promise<number>> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { touches: number };
+    w.touches = 0;
+    window.addEventListener("pointerdown", (event) => {
+      if (event.isTrusted && !(event.target as Element).closest?.(".pad")) w.touches++;
+    }, true);
+  });
+  return () => page.evaluate(() => (window as unknown as { touches: number }).touches);
+}
+/** The shutter and "use photo" happen in the phone's own camera, where a test can't see them. */
+export const CAMERA_TOUCHES = 2;

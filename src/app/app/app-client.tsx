@@ -6,14 +6,15 @@ import { JobForm } from "@/components/job-form";
 import { Logo } from "@/components/logo";
 import { Notice } from "@/components/notice";
 import { listenForPhotoProblems, openServerDraft, refresh, start, useApp } from "@/lib/offline/store";
-import { go, useView } from "@/lib/use-view";
+import { useView } from "@/lib/use-view";
 import { currentJob } from "@/lib/who";
 import { HomeView } from "./home-view";
 import { JobsView } from "./jobs-view";
 import { PriceView } from "./price-view";
+import { SignView } from "./sign-view";
 
 export function AppClient() {
-  const { phase, boot, drafts, reachable, removed } = useApp();
+  const { phase, boot, drafts, reachable, removed, signed } = useApp();
   const view = useView();
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -23,7 +24,7 @@ export function AppClient() {
   }, []);
 
   // Started on another phone, so only the server has it.
-  const missing = phase === "ready" && !!view.extraId && !drafts.some((d) => d.id === view.extraId) && !removed.includes(view.extraId);
+  const missing = phase === "ready" && !!view.extraId && !drafts.some((d) => d.id === view.extraId) && !removed.includes(view.extraId) && !signed.some((item) => item.extraId === view.extraId);
   useEffect(() => {
     if (missing) void openServerDraft(view.extraId!);
   }, [missing, view.extraId]);
@@ -57,7 +58,8 @@ export function AppClient() {
 
   let screen: React.ReactNode;
   if (view.name === "jobs") screen = <JobsView current={draft ? (boot?.jobs.find((j) => j.id === draft.jobId) ?? null) : job} extraId={view.extraId} />;
-  else if (view.name === "price" && draft) screen = <PriceView key={draft.id} draft={draft} job={boot?.jobs.find((j) => j.id === draft.jobId) ?? null} footer={<button className="btn btn-main w-full" onClick={() => go("home")}>Keep as draft</button>} />;
+  else if (view.name === "price" && draft) screen = <PriceView key={draft.id} draft={draft} job={boot?.jobs.find((j) => j.id === draft.jobId) ?? null} />;
+  else if (view.name === "sign" && view.extraId) screen = <SignView key={view.extraId} extraId={view.extraId} draft={draft ?? null} job={boot?.jobs.find((j) => j.id === draft?.jobId) ?? null} />;
   else if (boot && !boot.jobs.length && reachable && !drafts.length) {
     screen = (
       <>

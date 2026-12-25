@@ -1,9 +1,9 @@
 import "server-only";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { JobInput, JobPatch } from "@/lib/schemas";
 import { getDb, write, type Db } from "./db";
 import { AppError, notFound } from "./errors";
-import { businesses, jobs } from "./schema";
+import { businesses, extras, jobs } from "./schema";
 
 export type Job = typeof jobs.$inferSelect;
 
@@ -58,10 +58,8 @@ export function updateJob(businessId: string, id: string, patch: JobPatch): Job 
   });
 }
 
-/** Filled in once extras can be signed. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function hasSignedExtra(tx: Db, jobId: string): boolean {
-  return false;
+export function hasSignedExtra(tx: Db, jobId: string): boolean {
+  return !!tx.select().from(extras).where(and(eq(extras.jobId, jobId), isNotNull(extras.currentApprovedVersionId))).get();
 }
 
 export function jobView(job: Job) {

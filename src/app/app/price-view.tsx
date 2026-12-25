@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BackIcon, ChevronIcon, PlusIcon } from "@/components/icons";
+import { BackIcon, ChevronIcon, PenIcon, PlusIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { Choices, Field } from "@/components/ui/field";
 import { Stepper } from "@/components/ui/stepper";
 import { callApi } from "@/lib/api-client";
-import { daysText, MAX_DAYS, MAX_LINES, priceOf, taxLabel, titleOf, type DraftContent, type DraftLine } from "@/lib/draft";
+import { daysText, MAX_DAYS, MAX_LINES, notReady, priceOf, taxLabel, titleOf, type DraftContent, type DraftLine } from "@/lib/draft";
 import { newId } from "@/lib/id";
 import { formatMoney } from "@/lib/money";
 import type { LocalDraft } from "@/lib/offline/db";
@@ -43,9 +43,11 @@ function pick(lines: DraftLine[], item: SavedItem, items: SavedItem[]): DraftLin
   return lines.length < MAX_LINES ? [...lines, next] : lines;
 }
 
-export function PriceView({ draft, job, footer }: { draft: LocalDraft; job: JobView | null; footer: React.ReactNode }) {
+export function PriceView({ draft, job }: { draft: LocalDraft; job: JobView | null }) {
   const { boot } = useApp();
   const { content } = draft;
+  const [asked, setAsked] = useState(false);
+  const stopped = asked ? notReady(content, draft.jobId) : null;
   const [details, setDetails] = useState(content.description);
   const money = content.money;
   const price = priceOf(content);
@@ -203,7 +205,7 @@ export function PriceView({ draft, job, footer }: { draft: LocalDraft; job: JobV
       </button>
 
       <div className="fixed inset-x-0 bottom-0 z-10 border-t border-kerb bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto max-w-md">
+        <div className="mx-auto max-w-[25.5rem]">
           <p className="mb-2 flex items-baseline justify-between gap-3" aria-live="polite">
             <span>
               Total
@@ -211,7 +213,21 @@ export function PriceView({ draft, job, footer }: { draft: LocalDraft; job: JobV
             </span>
             <span className="figures text-3xl">{money && price ? formatMoney(price.totalMinor, money.currency) : "None yet"}</span>
           </p>
-          {footer}
+          {stopped && (
+            <p className="mb-2 font-bold" role="alert">
+              {stopped}
+            </p>
+          )}
+          <button
+            className="btn btn-main w-full"
+            onClick={() => {
+              const problem = notReady(content, draft.jobId);
+              if (problem) setAsked(true);
+              else go("sign", draft.id);
+            }}
+          >
+            <PenIcon /> Get signature
+          </button>
         </div>
       </div>
     </div>

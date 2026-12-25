@@ -2,6 +2,7 @@
 
 import { SignalOffIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
+import { saveAsFile } from "@/lib/offline/save-file";
 import { retryProblems, useApp } from "@/lib/offline/store";
 import { go } from "@/lib/use-view";
 
@@ -33,9 +34,15 @@ export function SyncStatus() {
           {problems.map((problem, i) => (
             <li key={`${problem.extraId}-${i}`}>
               {problem.message}{" "}
-              <button className="min-h-12 font-bold text-chalk underline" onClick={() => go("price", problem.extraId)}>
-                Open it
-              </button>
+              {problem.signed ? (
+                <button className="min-h-12 font-bold text-chalk underline" onClick={() => void saveAsFile(problem.signed!)}>
+                  Save the signed copy as a file
+                </button>
+              ) : (
+                <button className="min-h-12 font-bold text-chalk underline" onClick={() => go("price", problem.extraId)}>
+                  Open it
+                </button>
+              )}
             </li>
           ))}
         </ul>

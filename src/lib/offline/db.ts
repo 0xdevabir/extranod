@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { DraftContent } from "../draft";
+import type { DecideInput } from "../schemas";
 
 export type LocalDraft = {
   /** Also the extra's id on the server. */
@@ -18,6 +19,8 @@ export type LocalDraft = {
   awaitingPhoto: boolean;
   /** Copied from a signed or sent version to change it, but nothing has been changed yet. */
   untouched: boolean;
+  /** A version that only cancels what was signed before. */
+  cancels: boolean;
   /** Why the server refused it, in words for the contractor. */
   problem: string | null;
 };
@@ -37,14 +40,22 @@ export type LocalPhoto = {
 };
 
 /** Things that must reach the server and aren't a draft or a photo. */
-export type OutboxItem = {
+type Queued = {
   /** Made once on the phone, so sending it twice does the work once. */
   opId: string;
   extraId: string;
-  type: "discard_draft";
   problem: string | null;
   createdAt: string;
 };
+/** A client's answer given on this phone. Holds everything they saw, so it can still be saved if the server's copy moved on. */
+export type SignedItem = Queued & {
+  type: "decide";
+  draft: LocalDraft;
+  body: DecideInput;
+  /** Saved on the server. Kept until the server's list is fetched again, so the plate never flickers back. */
+  done: boolean;
+};
+export type OutboxItem = (Queued & { type: "discard_draft" }) | SignedItem;
 
 export interface ExtraNodSchema extends DBSchema {
   drafts: { key: string; value: LocalDraft };

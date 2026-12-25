@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_DAYS, MAX_LINES, MAX_PHOTOS } from "./draft";
 import { CURRENCIES, MAX_MINOR } from "./money";
+import { MAX_POINTS, MAX_STROKES, signatureProblem } from "./signature";
 
 /** Trims, joins accents, and refuses control characters. Used for every typed text. */
 export const cleanText = (min: number, max: number, label: string) =>
@@ -111,8 +112,47 @@ export const saveDraftInput = z.object({
   versionId: uuid,
   jobId: uuid,
   rev: z.int().min(1).max(1e9),
+  /** This version only cancels what was signed before. */
+  cancels: z.boolean().default(false),
   content: draftContent,
 });
+
+const point = z.tuple([z.int().min(0).max(1000), z.int().min(0).max(1000)]);
+export const signature = z.discriminatedUnion("kind", [
+  z
+    .object({ kind: z.literal("drawn"), strokes: z.array(z.array(point).min(1).max(MAX_POINTS)).max(MAX_STROKES) })
+    .refine((s) => !signatureProblem(s.strokes), "That is too small to read as a signature. Sign across the box."),
+  z.object({ kind: z.literal("typed") }),
+]);
+
+const total = z.int().min(-MAX_MINOR).max(MAX_MINOR);
+/** What the client answered on the contractor's phone, with everything they were shown. */
+export const decideInput = z
+  .object({
+    type: z.literal("decide"),
+    opId: uuid,
+    extraId: uuid,
+    versionId: uuid,
+    cancels: z.boolean(),
+    content: draftContent,
+    shown: z.object({
+      businessName: cleanText(1, 100, "Business name"),
+      businessPhone: cleanText(1, 40, "Phone number").nullable(),
+      jobName: cleanText(1, 100, "Job name"),
+      clientName: cleanText(1, 100, "Client name").nullable(),
+      netMinor: total,
+      taxMinor: total,
+      totalMinor: total,
+      jobTotalMinor: total,
+    }),
+    decision: z.enum(["approved", "declined"]),
+    declineReason: cleanText(1, 500, "Reason").nullable(),
+    signerName: cleanText(2, 100, "Name"),
+    signature: signature.nullable(),
+    deviceAt: z.iso.datetime(),
+  })
+  .refine((d) => d.decision === "declined" || d.signature, "Sign in the box first.");
 export const discardInput = z.object({ type: z.literal("discard_draft"), extraId: uuid });
-export const syncInput = z.discriminatedUnion("type", [saveDraftInput, discardInput]);
+export const syncInput = z.discriminatedUnion("type", [saveDraftInput, discardInput, decideInput]);
 export type SaveDraftInput = z.input<typeof saveDraftInput>;
+export type DecideInput = z.input<typeof decideInput>;

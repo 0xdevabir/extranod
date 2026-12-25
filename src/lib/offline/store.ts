@@ -2,21 +2,25 @@ import { deleteDB } from "idb";
 import { useSyncExternalStore } from "react";
 import type { Bootstrap } from "@/server/bootstrap";
 import { ApiError, callApi } from "../api-client";
-import { emptyContent, MAX_PHOTOS, type DraftContent, type MoneySettings } from "../draft";
+import { emptyContent, MAX_PHOTOS, priceOf, titleOf, type DraftContent, type MoneySettings } from "../draft";
 import { newId } from "../id";
 import { rememberedUser, rememberUser } from "../who";
-import { openLocalDb, type LocalDb, type LocalDraft } from "./db";
+import type { Shown } from "../record";
+import type { DecideInput } from "../schemas";
+import { openLocalDb, type LocalDb, type LocalDraft, type SignedItem } from "./db";
 import { preparePhoto } from "./image";
 import { findWork, isEmpty, kick, setUpSync, type Problem, type Waiting } from "./sync";
 
 /** Bump when the shape of the bootstrap answer changes, so an old copy on a phone is not misread. */
-const BOOT_KEY = "boot-3";
+const BOOT_KEY = "boot-4";
 
 export type AppState = {
   /** "blocked" means this browser refuses to store anything. */
   phase: "starting" | "ready" | "blocked";
   boot: Bootstrap | null;
   drafts: LocalDraft[];
+  /** Answers given on this phone that the server's list doesn't show yet. */
+  signed: SignedItem[];
   signedOut: boolean;
   /** False after a call that never reached the server. */
   reachable: boolean;
@@ -34,6 +38,7 @@ let state: AppState = {
   phase: "starting",
   boot: null,
   drafts: [],
+  signed: [],
   signedOut: false,
   reachable: true,
   lostPhoto: false,
@@ -76,7 +81,9 @@ async function reload(): Promise<void> {
   if (!db) return;
   const drafts = await db.getAll("drafts");
   const { waiting, problems, removed } = await findWork(db);
-  set({ drafts: drafts.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), waiting, problems, removed });
+  const signed = (await db.getAll("outbox")).filter((item) => item.type === "decide");
+  signed.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  set({ signed, drafts: drafts.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), waiting, problems, removed });
 }
 
 /** After a change: refresh this page and tell other open tabs. */
@@ -181,6 +188,7 @@ export async function retryProblems(): Promise<void> {
   const tx = local.transaction(["drafts", "photos", "outbox"], "readwrite");
   for (const draft of await tx.objectStore("drafts").getAll()) if (draft.problem) await tx.objectStore("drafts").put({ ...draft, problem: null });
   for (const item of await tx.objectStore("outbox").getAll()) if (item.problem) await tx.objectStore("outbox").put({ ...item, problem: null });
+  for (const photo of await tx.objectStore("photos").getAll()) if (photo.state === "refused") await tx.objectStore("photos").put({ ...photo, state: "ready", problem: null });
   await tx.done;
   await changed();
   kick(0, true);
@@ -210,6 +218,8 @@ export async function forgetThisPhone(): Promise<void> {
 export async function refresh(): Promise<void> {
   const before = savedCount;
   try {
+    // Only answers stored before asking can be in the reply.
+    const settled = db ? (await db.getAll("outbox")).filter((item) => item.type === "decide" && item.done) : [];
     const boot = await callApi<Bootstrap>("/api/bootstrap", { timeoutMs: 15_000 });
     if (boot.userId !== userId) {
       rememberUser(boot.userId);
@@ -218,6 +228,7 @@ export async function refresh(): Promise<void> {
     // An answer asked for before the last save would be missing it.
     if (before !== savedCount) return void set({ phase: "ready" });
     await db!.put("cache", boot, BOOT_KEY);
+    for (const item of settled) await db!.delete("outbox", item.opId);
     if (!state.sending) await tidy(boot);
     const wasOut = state.signedOut;
     set({ boot, phase: "ready", signedOut: false, reachable: true });
@@ -254,7 +265,7 @@ function blankDraft(id: string, jobId: string | null, awaitingPhoto: boolean): L
   const now = new Date().toISOString();
   return {
     id, versionId: newId(), jobId, rev: 1, syncedRev: 0, content: emptyContent(moneyForJob(jobId)), createdAt: now, updatedAt: now,
-    awaitingPhoto, untouched: false, problem: null,
+    awaitingPhoto, untouched: false, cancels: false, problem: null,
   };
 }
 
@@ -295,7 +306,7 @@ export async function openServerDraft(id: string): Promise<boolean> {
   if (!(await tx.store.get(id))) {
     await tx.store.put({
       id, versionId: extra.latest.id, jobId: extra.jobId, rev: extra.rev, syncedRev: extra.rev, content: extra.latest.content,
-      createdAt: now, updatedAt: now, awaitingPhoto: false, untouched: false, problem: null,
+      createdAt: now, updatedAt: now, awaitingPhoto: false, untouched: false, cancels: extra.latest.cancels, problem: null,
     });
   }
   await tx.done;
@@ -321,6 +332,42 @@ export async function discardDraft(id: string): Promise<void> {
   await tx.done;
   await changed();
   kick();
+}
+
+/**
+ * Stores the client's answer on this phone, with everything they were shown, and lets go of the draft in the same step.
+ * Returns a sentence if it couldn't, and then nothing has changed.
+ */
+export async function answerOnPhone(
+  id: string,
+  shown: Shown,
+  jobTotalMinor: number,
+  answer: Pick<DecideInput, "decision" | "declineReason" | "signerName" | "signature">,
+): Promise<string | null> {
+  await finishPhotos();
+  const tx = getLocalDb().transaction(["drafts", "outbox"], "readwrite");
+  const draft = await tx.objectStore("drafts").get(id);
+  if (!draft) return "This extra was changed in another window. Hand the phone back and open it again.";
+  const price = priceOf(draft.content);
+  if (price?.totalMinor !== shown.totalMinor || titleOf(draft.content) !== shown.description || draft.content.addedDays !== shown.addedDays) {
+    return "This extra has just changed. Read it again, then answer.";
+  }
+  const { businessName, businessPhone, jobName, clientName, netMinor, taxMinor, totalMinor, cancels } = shown;
+  const opId = newId();
+  const now = new Date().toISOString();
+  await tx.objectStore("outbox").put({
+    opId, extraId: id, type: "decide", problem: null, createdAt: now, done: false, draft,
+    body: {
+      type: "decide", opId, extraId: id, versionId: draft.versionId, cancels, content: draft.content as DecideInput["content"],
+      shown: { businessName, businessPhone, jobName, clientName, netMinor, taxMinor, totalMinor, jobTotalMinor },
+      ...answer, deviceAt: now,
+    },
+  });
+  await tx.objectStore("drafts").delete(id);
+  await tx.done;
+  await changed();
+  kick(0, true);
+  return null;
 }
 
 /** Keeps the untouched file first, then makes it smaller, so a flat battery loses nothing. */

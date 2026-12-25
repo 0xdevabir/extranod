@@ -7,61 +7,20 @@ import { Logo } from "@/components/logo";
 import { InstallHint } from "@/components/install-hint";
 import { Notice } from "@/components/notice";
 import { PhotoInput } from "@/components/photo-input";
-import { titleOf } from "@/lib/draft";
 import { newId } from "@/lib/id";
-import type { LocalDraft } from "@/lib/offline/db";
+import { mergeExtras } from "@/lib/offline/merge";
 import { addPhotos, discardDraft, startDraft, useApp } from "@/lib/offline/store";
-import { usePhotoUrl } from "@/lib/offline/use-photo";
 import { go } from "@/lib/use-view";
-import type { DraftContent } from "@/lib/draft";
 import type { JobView } from "@/server/jobs";
+import { ExtraRow } from "./extra-row";
 import { SyncStatus } from "./sync-status";
 
-function Thumb({ photoId }: { photoId: string }) {
-  const url = usePhotoUrl(photoId);
-  return url ? <img src={url} alt="" className="size-full object-cover" /> : null;
-}
-
-type Row = { id: string; content: DraftContent; jobName: string | null; number: number | null; onlyHere: boolean };
-
-function DraftCard({ id, content, jobName, number, onlyHere }: Row) {
-  return (
-    <li>
-      <button className="panel flex w-full items-center gap-3 p-2 pr-4 text-left hover:border-ink" onClick={() => go("price", id)}>
-        <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-sm bg-concrete">
-          {content.photoIds[0] ? <Thumb photoId={content.photoIds[0]} /> : <CameraIcon className="text-slab" />}
-        </span>
-        <span className="min-w-0">
-          <span className="block font-bold break-words">{titleOf(content) || "Not described yet"}</span>
-          <span className="block text-sm">
-            {!jobName ? "Choose its job" : `Draft${number ? ` of extra ${number}` : ""}`}
-            {onlyHere && ", on this phone only"}
-          </span>
-        </span>
-      </button>
-    </li>
-  );
-}
-
 export function HomeView({ job }: { job: JobView | null }) {
-  const { drafts, boot, lostPhoto, removed } = useApp();
+  const app = useApp();
+  const { boot, lostPhoto } = app;
   const nextId = useRef<string | null>(null);
   const jobId = job?.id ?? null;
-  const onServer = new Map((boot?.extras ?? []).map((extra) => [extra.id, extra]));
-  const local: Row[] = drafts
-    .filter((d: LocalDraft) => !d.awaitingPhoto && (d.jobId === jobId || d.jobId === null))
-    .map((d) => ({
-      id: d.id,
-      content: d.content,
-      jobName: d.jobId && job ? job.name : null,
-      number: onServer.get(d.id)?.number ?? null,
-      onlyHere: d.syncedRev === 0,
-    }));
-  const here = new Set([...drafts.map((d) => d.id), ...removed]);
-  const others: Row[] = [...onServer.values()]
-    .filter((extra) => extra.jobId === jobId && !here.has(extra.id) && extra.latest.status === "draft")
-    .map((extra) => ({ id: extra.id, content: extra.latest.content, jobName: job?.name ?? null, number: extra.number, onlyHere: false }));
-  const shown = [...local, ...others];
+  const shown = mergeExtras(app).filter((row) => row.jobId === jobId || row.jobId === null);
 
   return (
     <div className="pb-32">
@@ -87,9 +46,9 @@ export function HomeView({ job }: { job: JobView | null }) {
 
       <h1 className="mt-7 mb-3 text-xl">Extras on this job</h1>
       {shown.length ? (
-        <ul className="grid gap-2">
+        <ul className="grid gap-3">
           {shown.map((row) => (
-            <DraftCard key={row.id} {...row} />
+            <ExtraRow key={row.id} row={row} clientName={job?.clientName ?? null} />
           ))}
         </ul>
       ) : (
@@ -99,7 +58,7 @@ export function HomeView({ job }: { job: JobView | null }) {
       <InstallHint />
 
       <div className="fixed inset-x-0 bottom-0 z-10 border-t border-kerb bg-concrete px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto max-w-md">
+        <div className="mx-auto max-w-[25.5rem]">
           <PhotoInput
             className="btn btn-main min-h-[72px] w-full text-2xl"
             onOpen={() => {

@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { TaxMode } from "@/lib/money";
-import type { Reason, VersionStatus } from "@/lib/types";
+import type { Decision, Reason, VersionStatus } from "@/lib/types";
 
 const createdAt = () => text("created_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
 const flag = (name: string) => integer(name, { mode: "boolean" });
@@ -166,4 +166,36 @@ export const savedItems = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [index("saved_items_business").on(t.businessId, t.archivedAt)],
+);
+
+/** One answer per version, for good. Triggers stop it being changed or deleted. */
+export const decisions = sqliteTable("decisions", {
+  versionId: text("version_id").primaryKey().references(() => extraVersions.id),
+  decision: text("decision").$type<Decision>().notNull(),
+  declineReason: text("decline_reason"),
+  signerName: text("signer_name").notNull(),
+  signatureJson: text("signature_json"),
+  signatureHash: text("signature_hash"),
+  method: text("method").$type<"link" | "contractor_phone">().notNull(),
+  statement: text("statement").notNull(),
+  shownJobTotalMinor: integer("shown_job_total_minor").notNull(),
+  /** The clock on the phone used to sign, which may be wrong. */
+  deviceAt: text("device_at").notNull(),
+  receivedAt: text("received_at").notNull(),
+  recordHash: text("record_hash").notNull(),
+});
+
+/** What happened to an extra, in order. Each entry holds the hash of the one before it. */
+export const extraEvents = sqliteTable(
+  "extra_events",
+  {
+    extraId: text("extra_id").notNull().references(() => extras.id),
+    seq: integer("seq").notNull(),
+    type: text("type").notNull(),
+    payloadJson: text("payload_json").notNull(),
+    at: text("at").notNull(),
+    prevHash: text("prev_hash").notNull(),
+    hash: text("hash").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.extraId, t.seq] })],
 );

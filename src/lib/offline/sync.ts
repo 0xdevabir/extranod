@@ -1,6 +1,6 @@
 import type { SaveDraftInput } from "../schemas";
 import { ApiError, callApi } from "../api-client";
-import type { LocalDb, LocalDraft } from "./db";
+import type { LocalDb, LocalDraft, SignedItem } from "./db";
 import { withSendLock } from "./lock";
 
 const FIRST_RETRY_MS = 2_000;
@@ -12,7 +12,7 @@ export type Waiting = {
   extras: number;
   photos: number;
 };
-export type Problem = { extraId: string; message: string };
+export type Problem = { extraId: string; message: string; signed?: SignedItem };
 
 type Deps = {
   db: LocalDb;
@@ -74,9 +74,10 @@ export async function findWork(db: LocalDb): Promise<Work> {
   const homeless = new Set(drafts.filter((d) => !d.jobId).map((d) => d.id));
 
   for (const item of await db.getAll("outbox")) {
+    if (item.type === "decide" && item.done) continue;
     extras.add(item.extraId);
     if (item.type === "discard_draft") removed.push(item.extraId);
-    if (item.problem) problems.push({ extraId: item.extraId, message: item.problem });
+    if (item.problem) problems.push({ extraId: item.extraId, message: item.problem, ...(item.type === "decide" && { signed: item }) });
     else sendable.add(item.extraId);
   }
   for (const draft of drafts) {
@@ -169,45 +170,16 @@ async function attempt<T>(call: () => Promise<T>, refused: (message: string) => 
   }
 }
 
-/** In order for one extra: a deletion, or the draft and then its photos. */
-async function sendExtra(d: Deps, extraId: string, stillMine: () => Promise<void>): Promise<number> {
-  const { db } = d;
+/** Stores a draft on the server. Returns the version id the server uses, or null if it refused. */
+async function sendDraft(draft: LocalDraft, refused: (problem: string) => Promise<unknown>): Promise<string | null> {
+  const { id, versionId, jobId, rev, content, cancels } = draft;
+  const body: SaveDraftInput = { type: "save_draft", extraId: id, versionId, jobId: jobId!, rev, cancels, content: content as SaveDraftInput["content"] };
+  const done = await attempt(() => callApi<{ versionId: string }>("/api/sync", { body }), refused);
+  return done?.versionId ?? null;
+}
+
+async function sendPhotos({ db, changed }: Deps, extraId: string, stillMine: () => Promise<void>): Promise<number> {
   let sent = 0;
-
-  const discard = (await db.getAllFromIndex("outbox", "extra", extraId)).find((item) => item.type === "discard_draft" && !item.problem);
-  if (discard) {
-    const done = await attempt(
-      () => callApi("/api/sync", { body: { type: "discard_draft", extraId } }),
-      (problem) => db.put("outbox", { ...discard, problem }),
-    );
-    if (done) await db.delete("outbox", discard.opId);
-    await d.changed();
-    return done ? 1 : 0;
-  }
-
-  const draft = await db.get("drafts", extraId);
-  let onServer = (draft?.syncedRev ?? 0) > 0;
-  if (draft && isSendable(draft) && !draft.problem && !(isEmpty(draft) && !draft.syncedRev)) {
-    const { versionId, rev, content } = draft;
-    const body: SaveDraftInput = { type: "save_draft", extraId, versionId, jobId: draft.jobId!, rev, content: content as SaveDraftInput["content"] };
-    const patch = async (change: Partial<LocalDraft>) => {
-      const tx = db.transaction("drafts", "readwrite");
-      const now = await tx.store.get(extraId);
-      if (now) await tx.store.put({ ...now, ...change });
-      await tx.done;
-    };
-    const done = await attempt(
-      () => callApi<{ number: number; versionId: string }>("/api/sync", { body }),
-      (problem) => patch({ problem }),
-    );
-    if (done) await patch({ syncedRev: rev, versionId: done.versionId });
-    await d.changed();
-    if (!done) return sent;
-    onServer = true;
-    sent++;
-  }
-  if (!onServer) return sent;
-
   for (const id of await db.getAllKeysFromIndex("photos", "state", ["ready", extraId])) {
     const photo = await db.get("photos", id);
     if (!photo) continue;
@@ -223,8 +195,88 @@ async function sendExtra(d: Deps, extraId: string, stillMine: () => Promise<void
       (problem) => patch({ state: "refused", problem }),
     );
     if (done) await patch({ state: "uploaded", problem: null });
-    await d.changed();
+    await changed();
     if (done) sent++;
   }
   return sent;
+}
+
+/** The extra, then its photos, then the answer, because the server only locks what it holds in full. */
+async function sendSigned(d: Deps, item: SignedItem, stillMine: () => Promise<void>): Promise<boolean> {
+  const { db } = d;
+  const patch = async (change: Partial<SignedItem>) => {
+    const next = { ...((await db.get("outbox", item.opId)) as SignedItem), ...change };
+    await db.put("outbox", next);
+    return next;
+  };
+  const refused = (problem: string) => patch({ problem });
+  let now = item;
+  for (let round = 0; round < 2; round++) {
+    if (now.draft.syncedRev !== now.draft.rev) {
+      const versionId = await sendDraft(now.draft, refused);
+      if (!versionId) return false;
+      now = await patch({ draft: { ...now.draft, versionId, syncedRev: now.draft.rev }, body: { ...now.body, versionId } });
+    }
+    await sendPhotos(d, item.extraId, stillMine);
+    try {
+      await callApi("/api/sync", { body: now.body });
+    } catch (error) {
+      if (round === 0 && error instanceof ApiError && error.status === 404) {
+        // Deleted from another phone in the meantime. What the client signed comes first, so put it back.
+        now = await patch({ draft: { ...now.draft, syncedRev: 0 } });
+        const tx = db.transaction("photos", "readwrite");
+        for (const photo of await tx.store.index("extra").getAll(item.extraId)) {
+          if (photo.state === "uploaded") await tx.store.put({ ...photo, state: "ready" });
+        }
+        await tx.done;
+        continue;
+      }
+      return !!(await attempt(() => Promise.reject(error), refused));
+    }
+    await patch({ done: true, problem: null });
+    return true;
+  }
+  return false;
+}
+
+/** In order for one extra: what was signed or deleted, then the current draft and its photos. */
+async function sendExtra(d: Deps, extraId: string, stillMine: () => Promise<void>): Promise<number> {
+  const { db } = d;
+  let sent = 0;
+
+  const items = (await db.getAllFromIndex("outbox", "extra", extraId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  for (const item of items) {
+    if (item.type === "decide" && item.done) continue;
+    if (item.problem) return sent;
+    let done: boolean;
+    if (item.type === "decide") done = await sendSigned(d, item, stillMine);
+    else {
+      done = !!(await attempt(
+        () => callApi("/api/sync", { body: { type: "discard_draft", extraId } }),
+        (problem) => db.put("outbox", { ...item, problem }),
+      ));
+      if (done) await db.delete("outbox", item.opId);
+    }
+    await d.changed();
+    if (!done) return sent;
+    sent++;
+  }
+
+  const draft = await db.get("drafts", extraId);
+  let onServer = (draft?.syncedRev ?? 0) > 0;
+  if (draft && isSendable(draft) && !draft.problem && !(isEmpty(draft) && !draft.syncedRev)) {
+    const patch = async (change: Partial<LocalDraft>) => {
+      const tx = db.transaction("drafts", "readwrite");
+      const now = await tx.store.get(extraId);
+      if (now) await tx.store.put({ ...now, ...change });
+      await tx.done;
+    };
+    const versionId = await sendDraft(draft, (problem) => patch({ problem }));
+    if (versionId) await patch({ syncedRev: draft.rev, versionId });
+    await d.changed();
+    if (!versionId) return sent;
+    onServer = true;
+    sent++;
+  }
+  return onServer ? sent + (await sendPhotos(d, extraId, stillMine)) : sent;
 }

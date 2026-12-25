@@ -4,10 +4,11 @@ import type { z } from "zod";
 import { priceOf, titleOf, visibleLines, type DraftContent, type DraftLine } from "@/lib/draft";
 import type { saveDraftInput } from "@/lib/schemas";
 import { getDb, write, type Db } from "./db";
-import { notFound } from "./errors";
+import { AppError, notFound } from "./errors";
+import { addEvent } from "./events";
 import { getJob, type Job } from "./jobs";
 import { deletePhotoFiles } from "./photos";
-import { businesses, extras, extraVersions, jobs, photos } from "./schema";
+import { businesses, decisions, extras, extraVersions, jobs, photos } from "./schema";
 
 export type Extra = typeof extras.$inferSelect;
 export type Version = typeof extraVersions.$inferSelect;
@@ -24,10 +25,14 @@ export const versionsOf = (tx: Db, extraId: string): Version[] =>
   tx.select().from(extraVersions).where(eq(extraVersions.extraId, extraId)).orderBy(asc(extraVersions.number)).all();
 
 /** The price is always worked out here. A total sent by a phone is never trusted. */
-function versionFields(content: DraftContent, fallback: DraftContent["money"] & object) {
+export function versionFields(content: DraftContent, fallback: DraftContent["money"] & object, cancels = false) {
   const money = content.money ?? fallback;
+  if (cancels && (content.lines.length || content.addedDays)) {
+    throw new AppError(422, "cancel_empty", "A cancelled extra can't have a price or days.");
+  }
   const price = priceOf({ ...content, money });
   return {
+    cancels,
     description: content.description,
     reason: content.reason,
     addedDays: content.addedDays,
@@ -68,15 +73,32 @@ function checkVersionId(tx: Db, versionId: string, extraId: string): void {
   if (clash) throw notFound();
 }
 
+export function insertVersion(tx: Db, extra: Extra, id: string, number: number, fields: ReturnType<typeof versionFields>): void {
+  tx.insert(extraVersions).values({ id, extraId: extra.id, number, ...fields }).run();
+  if (number === 1) return;
+  // The history keeps who decided to start before a signature. The new version starts clean.
+  const riskIsOver = extra.currentApprovedVersionId !== null && extra.riskStartedAt !== null;
+  if (riskIsOver) tx.update(extras).set({ riskStartedAt: null, riskDecidedBy: null }).where(eq(extras.id, extra.id)).run();
+  addEvent(tx, extra.id, "new_version", { version: number });
+}
+
+/** A newer version takes over. A signed approval stays in force until the newer one is signed too. */
+export function retire(tx: Db, version: Version): void {
+  if (version.status !== "approved") tx.update(extraVersions).set({ status: "superseded" }).where(eq(extraVersions.id, version.id)).run();
+}
+
 /** Safe to repeat: the same or an older `rev` changes nothing. */
 export function saveDraft(businessId: string, input: SaveDraft) {
   return write((tx) => {
     const job = getJob(businessId, input.jobId, tx);
     const { taxMode, taxName, taxRateMilliPct } = tx.select().from(businesses).where(eq(businesses.id, businessId)).get()!;
-    const fields = versionFields(input.content, { currency: job.currency, taxMode, taxName, taxRateMilliPct });
+    const fields = versionFields(input.content, { currency: job.currency, taxMode, taxName, taxRateMilliPct }, input.cancels);
     checkVersionId(tx, input.versionId, input.extraId);
 
+    const nothingToCancel = () =>
+      new AppError(409, "nothing_to_cancel", "The client hasn't signed this extra, so there is nothing to cancel. Delete the draft instead.");
     if (!tx.select().from(extras).where(eq(extras.id, input.extraId)).get()) {
+      if (input.cancels) throw nothingToCancel();
       const number = takeNumber(tx, job);
       tx.insert(extras).values({ id: input.extraId, businessId, jobId: job.id, number, rev: input.rev }).run();
       tx.insert(extraVersions).values({ id: input.versionId, extraId: input.extraId, number: 1, ...fields }).run();
@@ -84,10 +106,26 @@ export function saveDraft(businessId: string, input: SaveDraft) {
     }
 
     const extra = getExtra(businessId, input.extraId, tx);
-    const latest = versionsOf(tx, extra.id).at(-1)!;
+    const versions = versionsOf(tx, extra.id);
+    const latest = versions.at(-1)!;
     if (input.rev <= extra.rev) return { number: extra.number, versionId: latest.id };
+    if (input.cancels && !extra.currentApprovedVersionId) throw nothingToCancel();
+
+    if (latest.lockedAt) {
+      if (versions.some((v) => v.id === input.versionId)) {
+        throw new AppError(409, "locked", "The client has already been shown this version, so it can't change. Open the extra and make a new version.");
+      }
+      if (extra.jobId !== job.id) throw new AppError(409, "job_fixed", "A client has been shown this extra, so it stays on its job.");
+      retire(tx, latest);
+      insertVersion(tx, extra, input.versionId, latest.number + 1, fields);
+      tx.update(extras).set({ rev: input.rev }).where(eq(extras.id, extra.id)).run();
+      return { number: extra.number, versionId: input.versionId };
+    }
 
     // Two phones can each have started this draft. The server's id wins, and the phone is told.
+    if (versions.length > 1 && extra.jobId !== job.id) {
+      throw new AppError(409, "job_fixed", "A client has been shown this extra, so it stays on its job.");
+    }
     tx.update(extraVersions).set(fields).where(eq(extraVersions.id, latest.id)).run();
     const number = extra.jobId === job.id ? extra.number : takeNumber(tx, job);
     tx.update(extras).set({ rev: input.rev, jobId: job.id, number }).where(eq(extras.id, extra.id)).run();
@@ -95,11 +133,26 @@ export function saveDraft(businessId: string, input: SaveDraft) {
   });
 }
 
-/** Deletes an extra no client has ever been shown. Deleting one that isn't there is fine: the first reply may have been lost. */
+/**
+ * Deletes a draft. If a client was shown an earlier version, that one stays and becomes the newest again.
+ * Deleting one that isn't there is fine: the first reply may have been lost.
+ */
 export function discardDraft(businessId: string, extraId: string) {
   const files = write((tx) => {
     const extra = tx.select().from(extras).where(and(eq(extras.id, extraId), eq(extras.businessId, businessId))).get();
     if (!extra) return [];
+    const versions = versionsOf(tx, extraId);
+    if (versions.at(-1)!.lockedAt) return [];
+    const earlier = versions.at(-2);
+    if (earlier) {
+      tx.delete(extraVersions).where(eq(extraVersions.id, versions.at(-1)!.id)).run();
+      const decided = tx.select().from(decisions).where(eq(decisions.versionId, earlier.id)).get();
+      if (earlier.status !== "approved") {
+        tx.update(extraVersions).set({ status: decided?.decision ?? "sent" }).where(eq(extraVersions.id, earlier.id)).run();
+      }
+      return [];
+    }
+    if (extra.riskStartedAt) throw new AppError(409, "started", "Work on this extra started without approval, so it stays in the list.");
     const mine = tx.select({ id: photos.id }).from(photos).where(eq(photos.extraId, extraId)).all();
     tx.delete(photos).where(eq(photos.extraId, extraId)).run();
     tx.delete(extraVersions).where(eq(extraVersions.extraId, extraId)).run();
@@ -121,6 +174,7 @@ export function extraView(extra: Extra, versions: Version[]) {
   const content = contentOf(latest);
   return {
     id: extra.id,
+    createdAt: extra.createdAt,
     jobId: extra.jobId,
     number: extra.number,
     rev: extra.rev,
