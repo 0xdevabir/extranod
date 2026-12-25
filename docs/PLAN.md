@@ -295,3 +295,6 @@ Each ends with typecheck, lint, unit tests green, then commit and push.
 - **F11, starting at own risk** is recorded once per version round and keeps that draft from being deleted. It ends when the client signs.
 - **F11, two phones editing one draft.** If both change it before syncing, the later one is told so and keeps its own text until its owner changes something again; nothing is overwritten silently.
 - **F12, billing** sends the signed price that was on screen, so a price that has changed since is refused and not billed blind. Undo takes off only the last mark; the history keeps both. The new job total also shows on the capture screen, under the job's name.
+- **F14, demo business** is marked in the database (`is_demo`). A strip on every screen says so, and its records print "DEMO, not a real record".
+- **F14, sessions for pages** live in `src/server/page.ts`, apart from `auth.ts`, so that `pnpm seed` and `pnpm reset-password` run outside Next.
+- **F14, landing page** opens with a signature box you can try. It uses the app's own signature pad and STOP and GO sign, and sends nothing.
