@@ -1,68 +1,80 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ChevronIcon } from "@/components/icons";
 import { JobForm } from "@/components/job-form";
+import { Logo } from "@/components/logo";
 import { Notice } from "@/components/notice";
-import { ApiError, callApi } from "@/lib/api-client";
-import { currentJob, rememberJob, rememberUser } from "@/lib/who";
-import type { Bootstrap } from "@/server/bootstrap";
+import { listenForPhotoProblems, refresh, start, useApp } from "@/lib/offline/store";
+import { useView } from "@/lib/use-view";
+import { currentJob } from "@/lib/who";
+import { HomeView } from "./home-view";
+import { JobsView } from "./jobs-view";
+import { PriceView } from "./price-view";
 
 export function AppClient() {
-  const [data, setData] = useState<Bootstrap | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [choosing, setChoosing] = useState(false);
-  const [reload, setReload] = useState(0);
+  const { phase, boot, drafts, reachable } = useApp();
+  const view = useView();
+  const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
-    callApi<Bootstrap>("/api/bootstrap").then(
-      (fresh) => {
-        rememberUser(fresh.userId);
-        setData(fresh);
-      },
-      (e) => (e instanceof ApiError && e.status === 401 ? window.location.assign("/login") : setError(e.message)),
-    );
-  }, [reload]);
+    void start();
+    return listenForPhotoProblems(setProblem);
+  }, []);
 
-  if (error) return <Notice alert>{error}</Notice>;
-  if (!data) return <p aria-live="polite">Opening your jobs</p>;
-  const job = currentJob(data.jobs);
-  if (!job) {
+  if (phase === "starting") {
     return (
       <>
-        <h1 className="mb-2 text-3xl">Add the job you are on</h1>
-        <p className="mb-6">Extras are added to its price as clients sign.</p>
-        <JobForm currency={data.business.currency} submitLabel="Add job" onSaved={() => setReload((n) => n + 1)} />
+        <Logo />
+        <p className="mt-8" aria-live="polite">
+          Opening your jobs
+        </p>
       </>
     );
   }
+  if (phase === "blocked") {
+    return (
+      <>
+        <Logo />
+        <div className="mt-8">
+          <Notice alert>
+            This browser won&apos;t let ExtraNod keep anything on the phone, so an extra could be lost. Turn off private browsing, or free
+            some space, then open ExtraNod again.
+          </Notice>
+        </div>
+      </>
+    );
+  }
+
+  const job = currentJob(boot?.jobs ?? []);
+  const draft = drafts.find((d) => d.id === view.extraId);
+
+  let screen: React.ReactNode;
+  if (view.name === "jobs") screen = <JobsView current={draft ? (boot?.jobs.find((j) => j.id === draft.jobId) ?? null) : job} extraId={view.extraId} />;
+  else if (view.name === "price" && draft) screen = <PriceView key={draft.id} draft={draft} job={boot?.jobs.find((j) => j.id === draft.jobId) ?? null} />;
+  else if (boot && !boot.jobs.length && reachable && !drafts.length) {
+    screen = (
+      <>
+        <Logo />
+        <h1 className="mt-8 mb-2 text-3xl">Add the job you are on</h1>
+        <p className="mb-6">Extras are added to its price as clients sign.</p>
+        <JobForm currency={boot.business.currency} submitLabel="Add job" onSaved={() => void refresh()} />
+      </>
+    );
+  } else screen = <HomeView job={job} />;
+
   return (
     <>
-      <button className="btn w-full justify-between text-left" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
-        {job.name} <ChevronIcon />
-      </button>
-      {choosing && (
-        <ul className="mt-2 grid gap-2">
-          {data.jobs.map((other) => (
-            <li key={other.id}>
-              <button
-                className="btn w-full"
-                onClick={() => {
-                  rememberJob(other.id);
-                  setChoosing(false);
-                  callApi(`/api/jobs/${other.id}`, { method: "PATCH", body: { used: true } }).catch(() => {});
-                }}
-              >
-                {other.name}
-              </button>
-            </li>
-          ))}
-        </ul>
+      {problem && (
+        <div className="mb-4">
+          <Notice alert>
+            <p>{problem}</p>
+            <button className="btn mt-3" onClick={() => setProblem(null)}>
+              OK
+            </button>
+          </Notice>
+        </div>
       )}
-      <p className="mt-6">
-        <Link href="/app/jobs">All jobs</Link> <Link href="/app/settings">Settings</Link>
-      </p>
+      {screen}
     </>
   );
 }
