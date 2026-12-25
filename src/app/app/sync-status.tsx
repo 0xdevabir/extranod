@@ -11,6 +11,7 @@ const extrasText = (n: number) => `${n} ${n === 1 ? "extra" : "extras"}`;
 /** Says what this phone still holds and what will happen to it. Quiet when there is nothing to say. */
 export function SyncStatus() {
   const { waiting, problems, signedOut, reachable, sending } = useApp();
+  const one = waiting.extras === 1;
   const parts: React.ReactNode[] = [];
 
   if (signedOut) {
@@ -19,7 +20,11 @@ export function SyncStatus() {
         <p className="font-bold">
           {waiting.extras ? `Sign in to finish saving ${extrasText(waiting.extras)}` : "Sign in again to see the latest"}
         </p>
-        {waiting.extras > 0 && <p>They are safe on this phone. Use the same account, and they finish saving by themselves.</p>}
+        {waiting.extras > 0 && (
+          <p>
+            {one ? "It is" : "They are"} safe on this phone. Use the same account, and {one ? "it finishes saving by itself" : "they finish saving by themselves"}.
+          </p>
+        )}
         <a className="btn mt-3" href="/login?next=/app">
           Sign in
         </a>
@@ -67,7 +72,7 @@ export function SyncStatus() {
           {waiting.extras
             ? sending && reachable
               ? "Keep ExtraNod open until this is done."
-              : "They save by themselves when you have signal and ExtraNod is open. Nothing uploads while it is closed."
+              : `${one ? "It saves by itself" : "They save by themselves"} when you have signal and ExtraNod is open. Nothing uploads while the app is closed.`
             : "Photograph and price as usual. It saves when you have signal and ExtraNod is open."}
         </p>
       </div>,

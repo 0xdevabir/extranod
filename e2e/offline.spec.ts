@@ -19,13 +19,17 @@ test.describe("with the offline copy of the app", () => {
     await expect(page.getByText("Another photo")).toBeVisible();
     await page.getByRole("button", { name: "Extras" }).click();
     await expect(page.getByText("1 extra on this phone, waiting for signal")).toBeVisible();
+    await expect(page.getByText(/It saves by itself when you have signal/)).toBeVisible();
+    await photograph(page);
+    await page.getByRole("button", { name: "Extras" }).click();
+    await expect(page.getByText("2 extras on this phone, waiting for signal")).toBeVisible();
+    await expect(page.getByText(/They save by themselves when you have signal/)).toBeVisible();
 
     await context.setOffline(false);
     await expectSaved(page);
     const { extras } = await boot(context);
-    expect(extras).toHaveLength(1);
-    expect(extras[0]!.latest.totalMinor).toBe(5_535);
-    expect(await photosOnServer(context)).toEqual([1]);
+    expect(extras.map((extra) => extra.latest.totalMinor).sort()).toEqual([0, 5_535]);
+    expect(await photosOnServer(context)).toEqual([1, 1]);
   });
 
   test("other pages say they need signal and lead back", async ({ page, context }) => {
@@ -112,6 +116,7 @@ test.describe("sending", () => {
     await photograph(page);
     await page.getByRole("button", { name: "Extras" }).click();
     await expect(page.getByText("Sign in to finish saving 1 extra")).toBeVisible();
+    await expect(page.getByText("It is safe on this phone. Use the same account, and it finishes saving by itself.")).toBeVisible();
     await page.getByRole("link", { name: "Sign in" }).click();
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill(PASSWORD);
