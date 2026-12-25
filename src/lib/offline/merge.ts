@@ -1,5 +1,5 @@
 import type { ExtraView } from "@/server/extras";
-import { priceOf, titleOf, type DraftContent } from "../draft";
+import { approvedView, priceOf, titleOf, type DraftContent } from "../draft";
 import { jobTotals, type JobTotals } from "../ledger";
 import type { VersionStatus } from "../types";
 import type { AppState } from "./store";
@@ -39,7 +39,6 @@ export function mergeExtras({ boot, drafts, signed, removed }: Pick<AppState, "b
     const before = rows.get(extraId);
     const number = !before ? 1 : before.latest.id === body.versionId ? before.latest.number : before.latest.number + 1;
     const { totalMinor } = body.shown;
-    const { addedDays } = body.content;
     rows.set(extraId, {
       id: extraId,
       jobId: draft.jobId,
@@ -48,7 +47,7 @@ export function mergeExtras({ boot, drafts, signed, removed }: Pick<AppState, "b
       title: titleOf(draft.content),
       totalMinor,
       latest: { id: body.versionId, number, status: body.decision, cancels: body.cancels },
-      approved: body.decision === "approved" ? { number, totalMinor, addedDays } : (before?.approved ?? null),
+      approved: body.decision === "approved" ? approvedView(number, draft.content, { totalMinor, addedDays: draft.content.addedDays }) : (before?.approved ?? null),
       ownRisk: before?.ownRisk ?? null,
       billedMinor: before?.billedMinor ?? 0,
       unsavedAnswer: !done,
@@ -64,7 +63,7 @@ export function mergeExtras({ boot, drafts, signed, removed }: Pick<AppState, "b
     const row = rows.get(id);
     if (row?.latest.status !== "draft") continue;
     // The signed version under a deleted change is what counts again.
-    if (row.approved) rows.set(id, { ...row, totalMinor: row.approved.totalMinor, latest: { ...row.latest, number: row.approved.number, status: "approved" } });
+    if (row.approved) rows.set(id, { ...row, title: row.approved.title, totalMinor: row.approved.totalMinor, latest: { ...row.latest, number: row.approved.number, status: "approved", cancels: false } });
     else rows.delete(id);
   }
 

@@ -5,7 +5,7 @@ import { CameraIcon } from "@/components/icons";
 import { Ledger } from "@/components/ledger";
 import { Notice } from "@/components/notice";
 import { PageHead } from "@/components/page-head";
-import { gateFor } from "@/lib/gate";
+import { gateFor, versionText } from "@/lib/gate";
 import { billingNote } from "@/lib/ledger";
 import { formatMoney } from "@/lib/money";
 import type { ExtraView } from "@/server/extras";
@@ -16,27 +16,28 @@ export const metadata: Metadata = { title: "Job" };
 
 function ExtraLine({ extra, currency, clientName }: { extra: ExtraView; currency: string; clientName: string | null }) {
   const { latest, approved, billedMinor, ownRisk } = extra;
-  const photo = latest.content.photoIds[0];
+  // While a change waits, the line stays with the version that was signed. The plate names the new price.
+  const shown = approved ?? { ...latest, photoId: latest.content.photoIds[0] };
   const billing = approved && billingNote(approved.totalMinor, billedMinor, currency);
   return (
     <li className="panel overflow-hidden">
       <Link className="flex items-center gap-3 p-2 pr-4 text-ink no-underline hover:underline" href={`/app/extras/${extra.id}`}>
         <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-sm bg-concrete">
-          {photo ? <img src={`/api/photos/${photo}?size=thumb`} alt="" loading="lazy" className="size-full object-cover" /> : <CameraIcon className="text-slab" />}
+          {shown.photoId ? <img src={`/api/photos/${shown.photoId}?size=thumb`} alt="" loading="lazy" className="size-full object-cover" /> : <CameraIcon className="text-slab" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 leading-tight font-bold [overflow-wrap:anywhere]">{latest.title || "Not described yet"}</span>
+          <span className="line-clamp-2 leading-tight font-bold [overflow-wrap:anywhere]">{shown.title || "Not described yet"}</span>
           <span className="flex flex-wrap items-baseline justify-between gap-x-3">
             <span className="text-sm">
               Extra {extra.number}
-              {latest.number > 1 && `, version ${latest.number}`}
+              {versionText(latest, approved)}
             </span>
-            <span className="figures text-lg">{formatMoney(latest.totalMinor, currency)}</span>
+            <span className="figures text-lg">{formatMoney(shown.totalMinor, currency)}</span>
           </span>
         </span>
       </Link>
       <div className="p-2 pt-0">
-        <GatePlate small gate={gateFor({ latest, approvedNumber: approved?.number ?? null, ownRisk, clientName })} />
+        <GatePlate small gate={gateFor({ latest, approved, ownRisk, clientName })} />
         {billing && <p className="px-3 pt-2 pb-1">{billing}</p>}
       </div>
     </li>

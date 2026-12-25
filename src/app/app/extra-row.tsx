@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { CameraIcon } from "@/components/icons";
 import { GatePlate } from "@/components/gate-plate";
-import { gateFor } from "@/lib/gate";
+import { gateFor, versionText } from "@/lib/gate";
 import { linkNote } from "@/lib/link-note";
 import { formatMoney } from "@/lib/money";
 import type { Row } from "@/lib/offline/merge";
@@ -16,12 +16,15 @@ function Thumb({ photoId }: { photoId: string }) {
 }
 
 export function ExtraRow({ row, clientName }: { row: Row; clientName: string | null }) {
-  const { content, latest, number, jobId } = row;
-  const photo = content.photoIds[0];
-  const gate = gateFor({ latest, approvedNumber: row.approved?.number ?? null, ownRisk: row.ownRisk, clientName });
+  const { content, latest, number, jobId, approved } = row;
+  // While a change waits, the row stays with the version that was signed. The plate names the new price.
+  const changing = approved !== null && approved.number !== latest.number;
+  const photo = approved ? approved.photoId : content.photoIds[0];
+  const currency = approved?.currency ?? (content.lines.length ? content.money?.currency : undefined);
+  const gate = gateFor({ latest: { ...latest, totalMinor: row.totalMinor }, approved, ownRisk: row.ownRisk, clientName });
   const about = !jobId
     ? "Choose its job"
-    : `${number ? `Extra ${number}` : "New extra"}${latest.number > 1 ? `, version ${latest.number}` : ""}${row.onlyHere ? ", on this phone only" : ""}`;
+    : `${number ? `Extra ${number}` : "New extra"}${versionText(latest, approved)}${row.onlyHere ? `, ${changing ? "change " : ""}on this phone only` : ""}`;
   const body = (
     <>
       <span className="flex items-center gap-3 p-2 pr-4">
@@ -29,17 +32,17 @@ export function ExtraRow({ row, clientName }: { row: Row; clientName: string | n
           {photo ? <Thumb photoId={photo} /> : <CameraIcon className="text-slab" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 leading-tight font-bold [overflow-wrap:anywhere]">{row.title || "Not described yet"}</span>
+          <span className="line-clamp-2 leading-tight font-bold [overflow-wrap:anywhere]">{(approved ?? row).title || "Not described yet"}</span>
           <span className="flex flex-wrap items-baseline justify-between gap-x-3">
             <span className="text-sm">{about}</span>
-            {content.money && content.lines.length > 0 && <span className="figures text-lg">{formatMoney(row.totalMinor, content.money.currency)}</span>}
+            {currency && <span className="figures text-lg">{formatMoney((approved ?? row).totalMinor, currency)}</span>}
           </span>
         </span>
       </span>
     </>
   );
   const detail = row.unsavedAnswer
-    ? "Signed on this phone, not saved yet. Keep this phone and don't clear the browser."
+    ? `${changing ? `${gate.detail} ` : ""}Signed on this phone, not saved yet. Keep this phone and don't clear the browser.`
     : latest.status === "sent"
       ? `${gate.detail} ${linkNote(row.link, row.openQuestions)}`
       : gate.detail;

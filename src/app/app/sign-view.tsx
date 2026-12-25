@@ -39,7 +39,7 @@ export function SignView({ extraId, draft, job }: { extraId: string; draft: Loca
   );
 
   if (answered && row) {
-    const gate = gateFor({ latest: row.latest, approvedNumber: row.approved?.number ?? null, ownRisk: row.ownRisk, clientName: answered.clientName });
+    const gate = gateFor({ latest: { ...row.latest, totalMinor: row.totalMinor }, approved: row.approved, ownRisk: row.ownRisk, clientName: answered.clientName });
     return (
       <div className="grid gap-5 pt-2" role="status">
         <h1 className="text-3xl">{row.latest.status === "approved" ? "Thank you, that's signed" : "Thank you, that's recorded"}</h1>
@@ -65,6 +65,7 @@ export function SignView({ extraId, draft, job }: { extraId: string; draft: Loca
       </div>
     );
   }
+  const before = row?.approved;
   const shown = shownFrom({ ...draft.content, money: draft.content.money }, price, {
     extraNumber: row?.number ?? null,
     versionNumber: row?.latest.number ?? 1,
@@ -73,7 +74,7 @@ export function SignView({ extraId, draft, job }: { extraId: string; draft: Loca
     businessPhone: business.phone,
     jobName: job.name,
     clientName: job.clientName,
-    replaces: row?.approved ?? null,
+    replaces: before ? { number: before.number, totalMinor: before.totalMinor, addedDays: before.addedDays } : null,
   });
   const { newTotalMinor } = totalsOf(job, rows);
 

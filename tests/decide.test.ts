@@ -50,7 +50,7 @@ describe("signing on the contractor's phone", () => {
 
     const extra = await extraOf(draft.extraId);
     expect(extra.latest.status).toBe("approved");
-    expect(extra.approved).toEqual({ number: 1, totalMinor: 12_000, addedDays: 1 });
+    expect(extra.approved).toMatchObject({ number: 1, totalMinor: 12_000, addedDays: 1 });
     const [version, ...rest] = versionsOf(getDb(), draft.extraId);
     expect(rest).toHaveLength(0);
     const record = recordOf(version!);
@@ -132,7 +132,7 @@ describe("cancelling a signed extra", () => {
     expect((await extraOf(draft.extraId)).approved?.totalMinor).toBe(12_000);
     const body = decideBody({ ...draft, versionId: cancel.versionId, content: empty }, { cancels: true }, { netMinor: 0, taxMinor: 0, totalMinor: 0, jobTotalMinor: 1_200_000 });
     expect((await sync(owner, body)).ok).toBe(true);
-    expect((await extraOf(draft.extraId)).approved).toEqual({ number: 2, totalMinor: 0, addedDays: 0 });
+    expect((await extraOf(draft.extraId)).approved).toMatchObject({ number: 2, totalMinor: 0, addedDays: 0 });
 
     const fresh = draftBody(await makeJob(owner));
     expect((await sync(owner, { ...fresh, cancels: true, content: { ...empty } })).status).toBe(409);

@@ -210,7 +210,7 @@ export function PriceView({ draft, job }: { draft: LocalDraft; job: JobView | nu
         <div className="mt-6">
           <GatePlate
             small
-            gate={gateFor({ latest: { number: version, status: "draft", cancels: false }, approvedNumber: known.approved?.number ?? null, ownRisk: known.ownRisk, clientName: job?.clientName ?? null })}
+            gate={gateFor({ latest: { number: version, status: "draft", cancels: false, totalMinor: price?.totalMinor ?? 0 }, approved: known.approved, ownRisk: known.ownRisk, clientName: job?.clientName ?? null })}
           />
         </div>
       ) : (

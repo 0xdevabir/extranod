@@ -10,7 +10,7 @@ import { Photos } from "@/components/photos";
 import { Refresh } from "@/components/refresh";
 import { SignedBlock } from "@/components/signed-block";
 import { daysText, type VisibleLine } from "@/lib/draft";
-import { gateFor } from "@/lib/gate";
+import { gateFor, versionText } from "@/lib/gate";
 import { shareText } from "@/lib/link-note";
 import { formatMoney } from "@/lib/money";
 import { REASONS } from "@/lib/types";
@@ -32,11 +32,13 @@ export default async function ExtraPage({ params, searchParams }: Props) {
   const drafting = latest.status === "draft";
   const cancelled = !drafting && latest.cancels && latest.status === "approved";
   const client = job.clientName || "your client";
-  const gate = gateFor({ latest, approvedNumber: view.approved?.number ?? null, ownRisk: view.ownRisk, clientName: job.clientName });
-  const about = `, extra ${view.number}${latest.number > 1 ? `, version ${latest.number}` : ""}`;
+  const gate = gateFor({ latest, approved: view.approved, ownRisk: view.ownRisk, clientName: job.clientName });
+  const about = `, extra ${view.number}${versionText(latest, view.approved)}`;
+  // Below the plate the page can show a change nobody signed, so its price has to say so.
+  const unsigned = view.approved !== null && view.approved.number !== seen.number;
   return (
     <main className="mx-auto max-w-2xl px-5 pt-3 pb-16">
-      <PageHead back="/app" backLabel="Extras" title={view.latest.title}>
+      <PageHead back="/app" backLabel="Extras" title={(view.approved ?? view.latest).title}>
         <p className="mt-1">
           <Link className="inline-block py-1" href={`/app/jobs/${job.id}`}>
             {job.name}
@@ -95,7 +97,7 @@ export default async function ExtraPage({ params, searchParams }: Props) {
           isLocal={isLocalAddress()}
         />}
         <section>
-          <h2 className="text-xl">What {client} {decision || drafting ? "saw" : "sees"}{drafting && ` in version ${seen.number}`}</h2>
+          <h2 className="text-xl">What {client} {decision || drafting ? "saw" : "sees"}{(drafting || unsigned) && ` in version ${seen.number}`}{unsigned && ", not approved"}</h2>
           <Photos urls={photoIds.map((photoId) => `/api/photos/${photoId}`)} />
           <p className="mt-3">
             {seen.cancels ? "A request to cancel this extra." : `${REASONS[seen.reason]}. ${seen.addedDays ? `${daysText(seen.addedDays)} ${seen.addedDays > 0 ? "added" : "saved"}.` : "No added days."}`}

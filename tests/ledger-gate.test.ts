@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gateFor, type GateInput } from "@/lib/gate";
+import { gateFor, type GateInput, versionText } from "@/lib/gate";
 import { addDays, jobTotals, type LedgerExtra } from "@/lib/ledger";
 
 const job = { originalMinor: 1200000, plannedFinish: "2027-03-10" };
@@ -52,9 +52,10 @@ describe("job totals", () => {
 
 describe("work gate", () => {
   const input = (over: Partial<GateInput>): GateInput => ({
-    latest: { number: 1, status: "draft", cancels: false }, approvedNumber: null, ownRisk: null, clientName: "Anna", ...over,
+    latest: { number: 1, status: "draft", cancels: false, totalMinor: 69495 }, approved: null, ownRisk: null, clientName: "Anna", ...over,
   });
-  const latest = (status: GateInput["latest"]["status"], number = 1, cancels = false) => ({ number, status, cancels });
+  const latest = (status: GateInput["latest"]["status"], number = 1, cancels = false) => ({ number, status, cancels, totalMinor: cancels ? 0 : 69495 });
+  const signed = (number: number) => ({ number, totalMinor: 50430, currency: "EUR" });
 
   it("stays red until there is a signature", () => {
     expect(gateFor(input({}))).toMatchObject({ state: "stop", word: "STOP", phrase: "not approved", detail: "Not sent to the client yet." });
@@ -63,15 +64,28 @@ describe("work gate", () => {
     expect(gateFor(input({ latest: latest("sent"), clientName: " " })).detail).toBe("Waiting for the client.");
   });
   it("turns green when signed, even if work started early", () => {
-    expect(gateFor(input({ latest: latest("approved"), approvedNumber: 1 }))).toMatchObject({ state: "go", word: "GO", phrase: "approved" });
-    expect(gateFor(input({ latest: latest("approved"), approvedNumber: 1, ownRisk: { decidedBy: "Marek" } })).state).toBe("go");
+    expect(gateFor(input({ latest: latest("approved"), approved: signed(1) }))).toMatchObject({ state: "go", word: "GO", phrase: "approved" });
+    expect(gateFor(input({ latest: latest("approved"), approved: signed(1), ownRisk: { decidedBy: "Marek" } })).state).toBe("go");
   });
-  it("limits green to the signed version while a change waits", () => {
+  it("limits green to the signed version and its price while a change waits", () => {
     for (const status of ["draft", "sent", "declined"] as const) {
-      const gate = gateFor(input({ latest: latest(status, 2), approvedNumber: 1 }));
+      const gate = gateFor(input({ latest: latest(status, 2), approved: signed(1) }));
       expect(gate).toMatchObject({ state: "go", phrase: "for version 1 only" });
-      expect(gate.detail).toContain("The change in version 2 is not approved.");
+      expect(gate.detail).toContain("Anna signed EUR\u00a0504.30. Version 2 at EUR\u00a0694.95 is not approved.");
     }
+    expect(gateFor(input({ latest: latest("sent", 2, true), approved: signed(1) })).detail).toBe(
+      "Anna signed EUR\u00a0504.30. The request to cancel it in version 2 is not approved. Waiting for Anna.",
+    );
+  });
+  it("gives no amount for a change that isn't priced yet", () => {
+    const change = { ...latest("draft", 2), totalMinor: 0 };
+    expect(gateFor(input({ latest: change, approved: signed(1) })).detail).toBe("Anna signed EUR\u00a0504.30. Version 2 is not approved. Not sent to the client yet.");
+  });
+  it("ties the amount beside the plate to the signed version", () => {
+    expect(versionText({ number: 1 }, null)).toBe("");
+    expect(versionText({ number: 2 }, null)).toBe(", version 2");
+    expect(versionText({ number: 2 }, { number: 2 })).toBe(", version 2");
+    expect(versionText({ number: 3 }, { number: 1 })).toBe(", version 1, signed");
   });
   it("keeps own risk red in every unsigned state", () => {
     for (const status of ["draft", "sent", "declined"] as const) {
@@ -79,9 +93,12 @@ describe("work gate", () => {
         state: "risk", word: "STARTED AT OWN RISK", phrase: "not approved",
       });
     }
-    expect(gateFor(input({ latest: latest("sent", 2), approvedNumber: 1, ownRisk: { decidedBy: "Marek" } })).state).toBe("risk");
+    expect(gateFor(input({ latest: latest("sent", 2), approved: signed(1), ownRisk: { decidedBy: "Marek" } }))).toMatchObject({
+      state: "risk",
+      detail: "Marek decided to start. Anna signed EUR\u00a0504.30. Version 2 at EUR\u00a0694.95 is not approved. Waiting for Anna.",
+    });
   });
   it("tells the crew to stop when a cancellation is signed", () => {
-    expect(gateFor(input({ latest: latest("approved", 2, true), approvedNumber: 2 }))).toMatchObject({ state: "stop", phrase: "cancelled" });
+    expect(gateFor(input({ latest: latest("approved", 2, true), approved: signed(2) }))).toMatchObject({ state: "stop", phrase: "cancelled" });
   });
 });

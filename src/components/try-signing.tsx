@@ -14,7 +14,7 @@ export function TrySigning() {
     <section aria-label="Try it: sign a demo extra" className="mr-1.5">
       <div aria-live="polite">
         <GatePlate
-          gate={gateFor({ latest: { number: 1, status: signed ? "approved" : "sent", cancels: false }, approvedNumber: signed ? 1 : null, ownRisk: null, clientName: "Anna" })}
+          gate={gateFor({ latest: { number: 1, status: signed ? "approved" : "sent", cancels: false, totalMinor: 11_509 }, approved: null, ownRisk: null, clientName: "Anna" })}
         />
       </div>
       <div className="sheet mt-5">

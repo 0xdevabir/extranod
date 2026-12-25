@@ -99,6 +99,32 @@ it("the ten steps of the worked example, through the same routes the phones use"
   expect(jobPage(businessIdOf(owner), jobId).extras.map((extra) => extra.number)).toEqual([1, 2, 3, 4]);
 });
 
+it("never counts or bills a change until it is signed", async () => {
+  const owner = await makeAccount();
+  const jobId = await makeJob(owner);
+  const { draft, next, save, send, answer, bill } = phone(owner, jobId);
+  const one = draft([{ unit: 10_000 }], 1);
+  await answer(await send(one));
+  const total = () => ledger(owner, jobId)[0];
+  const inForce = () => jobPage(businessIdOf(owner), jobId).extras[0]!.approved;
+  const signed = { number: 1, title: one.content.description, totalMinor: 12_000, currency: one.content.money.currency };
+
+  const two = next(one, [{ unit: 15_000 }], 3);
+  await save(two);
+  expect([total(), inForce()]).toEqual([1_212_000, expect.objectContaining(signed)]);
+  const link = await send(two);
+  expect([total(), inForce()]).toEqual([1_212_000, expect.objectContaining(signed)]);
+  expect((await bill(one, { billed: true, totalMinor: 18_000 })).status).toBe(409);
+  await answer(link, "declined");
+  expect([total(), inForce()]).toEqual([1_212_000, expect.objectContaining(signed)]);
+
+  const cancel = { ...next(two, [], 0), cancels: true };
+  const cancelLink = await send(cancel);
+  expect([total(), inForce()]).toEqual([1_212_000, expect.objectContaining(signed)]);
+  await answer(cancelLink);
+  expect([total(), inForce()]).toEqual([1_200_000, expect.objectContaining({ number: 3, totalMinor: 0 })]);
+});
+
 it("marks only what is signed and shown, and undoes one mark at a time", async () => {
   const owner = await makeAccount();
   const jobId = await makeJob(owner);

@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { canonicalJson } from "@/lib/canonical";
-import { priceOf, titleOf, visibleLines, type DraftContent, type DraftLine } from "@/lib/draft";
+import { approvedView, priceOf, titleOf, visibleLines, type DraftContent, type DraftLine } from "@/lib/draft";
 import type { saveDraftInput } from "@/lib/schemas";
 import { getDb, write, type Db } from "./db";
 import { AppError, notFound } from "./errors";
@@ -239,7 +239,8 @@ export function extraView(extra: Extra, versions: Version[], { link, openQuestio
     unseenAnswer: extra.unseenAnswer,
     /** What a change starts from when the newest version only cancels. */
     approvedContent: latest.cancels && approved && !approved.cancels ? contentOf(approved) : null,
-    approved: approved ? { number: approved.number, totalMinor: approved.totalMinor, addedDays: approved.addedDays } : null,
+    /** The signed version in force. Until a newer one is signed, this is the only price that counts. */
+    approved: approved ? approvedView(approved.number, contentOf(approved), approved) : null,
   };
 }
 export type ExtraView = ReturnType<typeof extraView>;

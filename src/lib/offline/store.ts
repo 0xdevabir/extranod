@@ -12,7 +12,7 @@ import { preparePhoto } from "./image";
 import { findWork, isEmpty, kick, sendNow, setUpSync, type Problem, type Waiting } from "./sync";
 
 /** Bump when the shape of the bootstrap answer changes, so an old copy on a phone is not misread. */
-const BOOT_KEY = "boot-6";
+const BOOT_KEY = "boot-7";
 
 export type AppState = {
   /** "blocked" means this browser refuses to store anything. */

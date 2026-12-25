@@ -58,6 +58,41 @@ test("a signed extra is changed: the client sees old against new, and version 1 
   await expect(page.getByRole("link", { name: "Change this extra" })).toHaveCount(0);
 });
 
+test("while a new price waits, the green plate keeps the signed price beside it", async ({ page, context }) => {
+  const { jobId } = await setUp(context, [{ name: "Move the drain", unitPriceMinor: 9_357 }, { name: "New valve", unitPriceMinor: 4_000 }]);
+  await page.goto("/app");
+  await photograph(page);
+  await page.getByRole("button", { name: /Move the drain/ }).tap();
+  await page.getByRole("button", { name: "Get signature" }).tap();
+  await sign(page);
+  await page.getByRole("button", { name: /Approve EUR.115\.09/ }).tap();
+  await page.getByRole("button", { name: /Hand back/ }).tap();
+  await page.getByRole("link", { name: /Move the drain/ }).tap();
+  await page.getByRole("link", { name: "Change this extra" }).tap();
+  await page.getByRole("button", { name: "Custom price" }).waitFor();
+  await page.getByRole("button", { name: /New valve/ }).tap();
+  await expect.poll(async () => (await boot(context)).extras[0]!.latest.number).toBe(2);
+  const { id, latest } = (await boot(context)).extras[0]!;
+  expect(latest.totalMinor).not.toBe(11_509);
+  const unsigned = new RegExp(`signed EUR.115\\.09\\. Version 2 at EUR.${(latest.totalMinor / 100).toFixed(2).replace(".", "\\.")} is not approved`);
+
+  await page.goto("/app");
+  const row = page.locator("li").filter({ hasText: "Move the drain" });
+  await expect(row).toContainText("version 1, signed");
+  await expect(row.locator(".figures")).toHaveText(/EUR.115\.09/);
+  await expect(row.locator('[data-gate="go"]')).toContainText(unsigned);
+
+  await page.goto(`/app/jobs/${jobId}`);
+  await expect(row).toContainText("version 1, signed");
+  await expect(row.locator(".figures")).toHaveText(/EUR.115\.09/);
+  await expect(row.locator('[data-gate="go"]')).toContainText(unsigned);
+  await expect(page.locator("dl > div").filter({ has: page.getByText("New job total", { exact: true }) })).toContainText("12,115.09");
+
+  await page.goto(`/app/extras/${id}`);
+  await expect(page.getByText("version 1, signed")).toBeVisible();
+  await expect(page.locator('[data-gate="go"]')).toContainText(unsigned);
+});
+
 test("changing a sent extra turns its link off, and backing out without a change does not", async ({ page, context, browser }) => {
   await setUp(context, [{ name: "Move the drain", unitPriceMinor: 9_357 }, { name: "New valve", unitPriceMinor: 4_000 }]);
   await page.goto("/app");

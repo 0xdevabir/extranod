@@ -26,7 +26,7 @@ const extraOf = async (id: string) => (await boot(owner)).extras.find((e) => e.i
 const statuses = (id: string) => versionsOf(getDb(), id).map((v) => v.status);
 const plate = async (id: string) => {
   const { latest, approved, ownRisk } = await extraOf(id);
-  return gateFor({ latest, approvedNumber: approved?.number ?? null, ownRisk, clientName: "Anna" });
+  return gateFor({ latest, approved, ownRisk, clientName: "Anna" });
 };
 const risk = (id: string, decidedBy: unknown = "Marek", account = owner) =>
   riskRoute(req(`/api/extras/${id}/risk`, { cookie: account.cookie, body: { decidedBy } }), ctx({ id }));

@@ -51,6 +51,11 @@ export function titleOf(content: Pick<DraftContent, "description" | "lines">): s
   return names.join(", ").slice(0, 500);
 }
 
+/** A signed version, with what the contractor's screens show of it. Signed content always has a price. */
+export function approvedView(number: number, content: DraftContent, { totalMinor, addedDays }: { totalMinor: number; addedDays: number }) {
+  return { number, title: titleOf(content), photoId: content.photoIds[0] ?? null, totalMinor, addedDays, currency: content.money!.currency };
+}
+
 const filled = (line: DraftLine) => ({
   qtyMilli: line.qtyMilli ?? 0,
   unitMinor: line.unitMinor ?? 0,
