@@ -258,7 +258,7 @@ Each ends with typecheck, lint, unit tests green, then commit and push.
 - [x] **F11 New versions and work gate.** Revise, revoke old links, old-versus-new for the client, plates everywhere, own-risk record.
 - [x] **F12 Job ledger.** Totals, days, waiting, at risk, billed/unbilled, history per extra. *Done when* the ten-step example passes through the API, not only the pure functions.
 - [x] **F13 Record and summary.** Print pages for A4 and Letter, client's own copy, `Check record`. *Done when* changing a photo file on disk is detected and a Bangla and a Greek name print correctly.
-- [ ] **F14 Landing page, demo data, README.** Honest landing page with real screens, `pnpm seed`, home-screen manifest check, README with setup, limits and phone testing. *Done when* the finish checks below pass.
+- [x] **F14 Landing page, demo data, README.** Honest landing page with real screens, `pnpm seed`, home-screen manifest check, README with setup, limits and phone testing. *Done when* the finish checks below pass.
 
 ## 12. Demo data
 `pnpm seed` makes "Demo: Harbour Tiling" with `isDemo` (banner on every screen, "DEMO" on printed records), two jobs, and extras in every state: draft, waiting, approved, declined, v2 waiting on an approved v1, own risk, billed. Photos are simple generated drawings marked "DEMO PHOTO". It prints the login, does nothing if run twice, and refuses when `NODE_ENV=production` or `APP_URL` is not localhost.
@@ -298,3 +298,4 @@ Each ends with typecheck, lint, unit tests green, then commit and push.
 - **F14, demo business** is marked in the database (`is_demo`). A strip on every screen says so, and its records print "DEMO, not a real record".
 - **F14, sessions for pages** live in `src/server/page.ts`, apart from `auth.ts`, so that `pnpm seed` and `pnpm reset-password` run outside Next.
 - **F14, landing page** opens with a signature box you can try. It uses the app's own signature pad and STOP and GO sign, and sends nothing.
+- **Finish check 4, timing the fast path.** Counted and enforced by a test: 6 touches. Not timed by a person. A script on a desktop browser goes through it in about 0.75 seconds, which only shows that the app doesn't keep anyone waiting. How long it takes a real person on a real phone is still to be measured.
