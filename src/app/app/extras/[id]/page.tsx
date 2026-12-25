@@ -12,6 +12,7 @@ import { SignedBlock } from "@/components/signed-block";
 import { daysText, type VisibleLine } from "@/lib/draft";
 import { gateFor } from "@/lib/gate";
 import { shareText } from "@/lib/link-note";
+import { formatMoney } from "@/lib/money";
 import { REASONS } from "@/lib/types";
 import { requireSession } from "@/server/auth";
 import { isLocalAddress } from "@/server/env";
@@ -26,7 +27,7 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ new?: st
 export default async function ExtraPage({ params, searchParams }: Props) {
   const { id } = await params;
   const { businessId, business } = await requireSession(`/app/extras/${id}`);
-  const { job, view, latest, seen, photoIds, decision, link, questions, billedAt, lateAnswer, overlap, history } = orNotFound(() => extraPage(businessId, id));
+  const { job, view, latest, seen, photoIds, decision, link, questions, records, billedAt, lateAnswer, overlap, history } = orNotFound(() => extraPage(businessId, id));
   if (!seen) redirect(`/app?v=price&x=${id}`);
 
   const drafting = latest.status === "draft";
@@ -65,6 +66,24 @@ export default async function ExtraPage({ params, searchParams }: Props) {
           <div className="panel p-4">
             <SignedBlock decision={decision} clientName={job.clientName} />
           </div>
+        )}
+        {records.length > 0 && (
+          <section>
+            <h2 className="mb-2 text-xl">{records.length > 1 ? "Records" : "Record"}</h2>
+            <p className="mb-3">Everything about one answer on one page, to print, save or check.</p>
+            <ul className="grid gap-2">
+              {records.map((record) => (
+                <li key={record.number}>
+                  <Link className="btn w-full justify-between" href={`/app/extras/${id}/record?v=${record.number}`}>
+                    <span className="text-left">
+                      Version {record.number}, {record.cancels ? (record.decision === "approved" ? "cancelled" : "cancelling declined") : record.decision}
+                    </span>
+                    {!record.cancels && <span className="figures">{formatMoney(record.totalMinor, job.currency)}</span>}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
         {(!drafting || (decision && link)) && <LinkPanel
           versionId={seen.id}

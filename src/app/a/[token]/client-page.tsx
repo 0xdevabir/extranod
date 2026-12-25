@@ -4,15 +4,16 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AnswerForm, type ClientAnswer } from "@/components/answer-form";
 import { ClientView } from "@/components/client-view";
-import { PrintIcon } from "@/components/icons";
+import { Docket } from "@/components/docket";
 import { LocalTime } from "@/components/local-time";
 import { Notice } from "@/components/notice";
 import { Photos } from "@/components/photos";
+import { PrintButton } from "@/components/print-button";
 import { Refresh } from "@/components/refresh";
 import { SignedBlock } from "@/components/signed-block";
 import { ApiError, callApi } from "@/lib/api-client";
 import { newId } from "@/lib/id";
-import type { Shown } from "@/lib/record";
+import type { RecordContent } from "@/lib/record";
 import type { LinkDecideInput } from "@/lib/schemas";
 import type { Decision } from "@/lib/types";
 import type { LinkDecision, QuestionView } from "@/server/links";
@@ -22,7 +23,7 @@ const SEEN_AFTER_MS = 2_000;
 
 type Props = {
   token: string;
-  shown: Shown;
+  shown: RecordContent;
   photos: string[];
   contentHash: string;
   jobTotalMinor: number;
@@ -32,6 +33,7 @@ type Props = {
   replacedBy: number | null;
   questions: QuestionView[];
   isOwner: boolean;
+  isDemo: boolean;
 };
 
 function Questions({ questions, businessName }: { questions: QuestionView[]; businessName: string }) {
@@ -103,7 +105,7 @@ function AskQuestion({ token, businessName, onAsked }: { token: string; business
 }
 
 /** The client's side of a private link: read it, then approve, decline or ask. Afterwards it is their copy. */
-export function ClientPage({ token, shown, photos, contentHash, jobTotalMinor, totalWithMinor, decision, until, replacedBy, questions, isOwner }: Props) {
+export function ClientPage({ token, shown, photos, contentHash, jobTotalMinor, totalWithMinor, decision, until, replacedBy, questions, isOwner, isDemo }: Props) {
   const router = useRouter();
   const [justSaid, setJustSaid] = useState<Decision | null>(null);
 
@@ -154,6 +156,11 @@ export function ClientPage({ token, shown, photos, contentHash, jobTotalMinor, t
     return (
       <>
         <Refresh />
+        {/* Read as a page, printed as the same record the contractor keeps. */}
+        <div className="hidden print:block">
+          <Docket record={shown} decision={decision} photos={photos} replacedBy={replacedBy} demo={isDemo} />
+        </div>
+        <div className="print:hidden">
         <ClientView
           shown={shown}
           photos={<Photos urls={photos} />}
@@ -169,17 +176,16 @@ export function ClientPage({ token, shown, photos, contentHash, jobTotalMinor, t
             <SignedBlock decision={decision} clientName={shown.clientName} />
           </div>
           <Questions questions={questions} businessName={shown.businessName} />
-          <div className="mt-8 grid gap-3 print:hidden">
+          <div className="mt-8 grid gap-3">
             {until && (
               <p>
                 This is your copy. The link opens it until <LocalTime at={until} dateOnly />, so print or save it if you want to keep it longer.
               </p>
             )}
-            <button className="btn" onClick={() => window.print()}>
-              <PrintIcon /> Print or save as PDF
-            </button>
+            <PrintButton />
           </div>
         </ClientView>
+        </div>
       </>
     );
   }

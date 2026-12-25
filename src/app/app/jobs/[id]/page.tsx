@@ -69,9 +69,14 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           )}
           <p className="mt-3 text-sm">Anything that is still only on a phone counts here once that phone has saved it.</p>
         </section>
-        <Link href={`/app/jobs/${id}/edit`} className="btn">
-          Edit job
-        </Link>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Link href={`/app/jobs/${id}/summary`} className="btn">
+            End-of-job summary
+          </Link>
+          <Link href={`/app/jobs/${id}/edit`} className="btn">
+            Edit job
+          </Link>
+        </div>
       </div>
     </main>
   );

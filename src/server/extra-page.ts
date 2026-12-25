@@ -29,6 +29,13 @@ export function extraPage(businessId: string, id: string) {
     decision: decision ? decisionView(decision) : null,
     link: link && linkWorks(link) ? { id: link.id, url: linkUrl(link), seenAt: link.firstSeenAt, expiresAt: link.viewUntil ?? link.expiresAt } : null,
     questions: seen ? questionsOf(tx, seen.id).map(questionView) : [],
+    /** Every version with an answer, newest first. Each has a record of its own. */
+    records: versions
+      .flatMap(({ id: versionId, number, totalMinor, cancels }) => {
+        const answer = decisionOf(tx, versionId);
+        return answer ? [{ number, totalMinor, cancels, decision: answer.decision }] : [];
+      })
+      .reverse(),
     billedAt: extra.billedAt,
     lateAnswer: names.has("late_answer"),
     overlap: names.has("offline_overlap"),

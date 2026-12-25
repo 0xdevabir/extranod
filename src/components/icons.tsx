@@ -82,3 +82,8 @@ export const PrintIcon = (p: Props) => (
     <path d="M7 9V3h10v6M7 17H3V9h18v8h-4M7 14h10v7H7z" />
   </Icon>
 );
+export const TickIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="m4 12.5 5.5 5.5L20 7" />
+  </Icon>
+);

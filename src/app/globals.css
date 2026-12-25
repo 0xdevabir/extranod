@@ -241,6 +241,31 @@
     user-select: none;
     -webkit-user-select: none;
   }
+
+  /* A docket from a carbon-copy book: torn along the top, with the yellow copy just showing underneath. */
+  .sheet {
+    position: relative;
+    padding: 1.75rem 1.25rem 1.25rem;
+    background: radial-gradient(circle at 50% 0, var(--color-concrete) 0 4px, transparent 4.5px) 0 0 / 14px 7px repeat-x var(--color-white);
+    box-shadow: 5px 5px 0 var(--color-tape), 5px 5px 0 1px var(--color-slab), 0 0 0 1px var(--color-kerb);
+    font-size: 1rem;
+  }
+  .sheet-photos {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.375rem;
+    margin-top: 0.75rem;
+  }
+  .sheet-photos img {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: contain;
+    border: 1px solid var(--color-kerb);
+    background: var(--color-concrete);
+  }
+  .sheet-photo-single {
+    grid-template-columns: minmax(0, 22rem);
+  }
 }
 
 @layer utilities {
@@ -253,5 +278,35 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+}
+
+/* No paper size is set, so A4 and US Letter both come from the printer's own choice. */
+@page {
+  margin: 12mm 14mm;
+}
+@media print {
+  html {
+    font-size: 12.5px;
+  }
+  body {
+    background: var(--color-white);
+  }
+  .sheet {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  /* Six photos and a signature still have to fit one page of US Letter. */
+  .sheet-photos img {
+    height: 9rem;
+    aspect-ratio: auto;
+    background: none;
+  }
+  .sheet-photo-single img {
+    height: 17rem;
+  }
+  .sheet td {
+    padding-block: 0.25rem;
   }
 }

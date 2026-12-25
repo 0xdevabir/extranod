@@ -31,7 +31,7 @@ export function PhotoStrip({ draft }: { draft: LocalDraft }) {
   const tile = "grid size-28 shrink-0 place-content-center justify-items-center gap-1 rounded border-2 border-slab bg-white px-1 text-center text-sm leading-tight font-bold";
   return (
     <div>
-      <ul className="-mx-5 flex snap-x gap-2 overflow-x-auto scroll-px-5 px-5 pb-1">
+      <ul className="relative -mx-5 flex snap-x gap-2 overflow-x-auto scroll-px-5 px-5 pb-1">
         {photoIds.map((id, index) => (
           <Photo key={id} id={id} index={index} onRemove={() => void removePhoto(draft.id, id)} />
         ))}

@@ -257,7 +257,7 @@ Each ends with typecheck, lint, unit tests green, then commit and push.
 - [x] **F10 Private link.** Create, share/copy, expire, turn off, client page, approve, decline with reason, question and answer, "seen", "Needs you" count. *Done when* tests cover expired, revoked, guessed, reused and simultaneous use, a preview fetch leaves no trace, and the link path is **5 touches or fewer**.
 - [x] **F11 New versions and work gate.** Revise, revoke old links, old-versus-new for the client, plates everywhere, own-risk record.
 - [x] **F12 Job ledger.** Totals, days, waiting, at risk, billed/unbilled, history per extra. *Done when* the ten-step example passes through the API, not only the pure functions.
-- [ ] **F13 Record and summary.** Print pages for A4 and Letter, client's own copy, `Check record`. *Done when* changing a photo file on disk is detected and a Bangla and a Greek name print correctly.
+- [x] **F13 Record and summary.** Print pages for A4 and Letter, client's own copy, `Check record`. *Done when* changing a photo file on disk is detected and a Bangla and a Greek name print correctly.
 - [ ] **F14 Landing page, demo data, README.** Honest landing page with real screens, `pnpm seed`, home-screen manifest check, README with setup, limits and phone testing. *Done when* the finish checks below pass.
 
 ## 12. Demo data

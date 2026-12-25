@@ -14,8 +14,9 @@ const open = cache((token: string) => openLink(token));
 /** What a message app may show as a preview: who it is from, and nothing about the job or the price. */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const opened = open((await params).token);
-  const from = opened.state === "live" ? clientPage(opened).record.businessName : opened.state === "off" ? opened.businessName : null;
-  return { title: { absolute: from ? `Approval request from ${from}` : "ExtraNod" }, description: null, robots: { index: false, follow: false } };
+  const page = opened.state === "live" ? clientPage(opened) : null;
+  const from = page?.record.businessName ?? (opened.state === "off" ? opened.businessName : null);
+  return { title: { absolute: from ? `${page?.decision ? "Your copy" : "Approval request"} from ${from}` : "ExtraNod" }, description: null, robots: { index: false, follow: false } };
 }
 
 function Message({ title, children }: { title: string; children: React.ReactNode }) {
@@ -43,7 +44,7 @@ export default async function LinkPage({ params }: Props) {
   const { record, ...rest } = clientPage(opened, session?.businessId ?? null);
   const { photos } = record;
   return (
-    <main className="mx-auto max-w-md px-5 pt-6 pb-16 sm:max-w-xl">
+    <main className="mx-auto max-w-md px-5 pt-6 pb-16 sm:max-w-xl print:max-w-none print:p-0">
       <ClientPage token={token} shown={record} photos={photos.map(({ position }) => `/a/${token}/photos/${position}`)} {...rest} />
     </main>
   );

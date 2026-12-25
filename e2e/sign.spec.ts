@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { boot, CAMERA_TOUCHES, countTouches, expectSaved, photograph, photosOnServer, setUp, sign } from "./helpers";
+import { boot, CAMERA_TOUCHES, countTouches, expectSaved, photoFile, photograph, photosOnServer, setUp, sign } from "./helpers";
 
 test("fast path: photo, saved price, signature in 6 touches or fewer", async ({ page, context }) => {
   await setUp(context, [{ name: "Move the drain", unitPriceMinor: 9_357 }]);
@@ -47,6 +47,21 @@ test("a quick thumb: the price and the next button tapped in the same moment", a
   // One step forward, so one step back.
   await page.goBack();
   await expect(page.getByRole("button", { name: "Get signature" })).toBeVisible();
+});
+
+test("six photos don't push the buttons off the screen", async ({ page, context }) => {
+  await setUp(context, [{ name: "Move the drain", unitPriceMinor: 9_357 }]);
+  await page.goto("/app");
+  await photograph(page);
+  for (let n = 2; n <= 6; n++) {
+    const [camera] = await Promise.all([page.waitForEvent("filechooser"), page.getByText("Another photo").tap()]);
+    await camera.setFiles(await photoFile());
+    await expect(page.getByRole("button", { name: /Remove photo/ })).toHaveCount(n);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  }
+  await page.getByRole("button", { name: /Move the drain/ }).tap();
+  await page.getByRole("button", { name: "Get signature" }).tap();
+  await expect(page.locator(".pad")).toBeVisible();
 });
 
 test("custom price: 9 touches or fewer", async ({ page, context }) => {

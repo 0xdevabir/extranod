@@ -136,6 +136,7 @@ export function clientPage(opened: Opened, viewerBusinessId: string | null = nul
   return {
     record: recordOf(version),
     isOwner: isOwner(opened, viewerBusinessId),
+    isDemo: tx.select().from(businesses).where(eq(businesses.id, job.businessId)).get()!.isDemo,
     contentHash: version.contentHash!,
     jobTotalMinor: approvedJobTotal(tx, job),
     totalWithMinor: totalWith(tx, opened),
